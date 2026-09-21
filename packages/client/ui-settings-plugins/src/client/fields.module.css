@@ -73,6 +73,12 @@
   cursor: default;
 }
 
+.select {
+  composes: input;
+  width: 100%;
+  appearance: auto;
+}
+
 .inputInvalid {
   composes: input;
   border-color: var(--dsw-alias-label-error);

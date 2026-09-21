@@ -34,6 +34,9 @@ async function bench(served?: string[]) {
   const models = vi.fn(() => Promise.resolve({
     ok: true as const, value: { groups: [], failures: [] },
   }))
+  const webProviders = vi.fn(() => Promise.resolve({
+    ok: true as const, value: { search: [], fetch: [] },
+  }))
   const describeSettings = vi.fn(() => Promise.resolve(served === undefined
     ? { ok: false, error: new RemoteError('gateway/internal', 'no provider', {}) }
     : {
@@ -50,10 +53,12 @@ async function bench(served?: string[]) {
     credentials: { describe: describeCredentials, set: vi.fn() },
     session: { modelCatalog: models },
     settings: { describe: describeSettings },
+    web: { providers: webProviders },
   })
   await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
   return {
-    ctx, slots: ctx.get('slots') as SlotRegistry, describeCredentials, describeSettings, models, remote,
+    ctx, slots: ctx.get('slots') as SlotRegistry, describeCredentials, describeSettings, models,
+    webProviders, remote,
   }
 }
 
@@ -71,7 +76,7 @@ describe('ui-settings-plugins apply', () => {
 
   it('declares the services it uses', () => {
     expect(inject).toEqual([
-      'slots', 'locale', 'remote', 'remote.credentials', 'remote.session', 'settingsScope',
+      'slots', 'locale', 'remote', 'remote.credentials', 'remote.session', 'remote.web', 'settingsScope',
     ])
   })
 
@@ -132,7 +137,7 @@ describe('ui-settings-plugins apply', () => {
     await ctx.plugin({ inject: [...inject], apply }).await()
 
     expect(slots.entries('settings.plugin.item').map(entry => entry.options.key))
-      .toEqual(['shell', 'agent-loop', 'subagent-model-selection', 'web-search-deepseek'])
+      .toEqual(['shell', 'agent-loop', 'subagent-model-selection', 'web-search-deepseek', 'web'])
   })
 
   it('dispatches the served namespaces its cards claim, and no others', async () => {
@@ -166,15 +171,19 @@ describe('ui-settings-plugins apply', () => {
   })
 
   it('re-reads the served namespaces after a reconnect', async () => {
-    const { ctx, slots, describeSettings } = await bench(['bash'])
+    const { ctx, slots, describeSettings, webProviders } = await bench(['bash'])
     declareRoot(slots)
     await ctx.plugin({ inject: [...inject], apply }).await()
     await vi.waitFor(() => { expect(describeSettings).toHaveBeenCalled() })
     describeSettings.mockClear()
+    await vi.waitFor(() => { expect(webProviders).toHaveBeenCalled() })
+    webProviders.mockClear()
 
     ctx.emit('connection/reset')
 
     await vi.waitFor(() => { expect(describeSettings).toHaveBeenCalled() })
+    // The provider inventory described the previous Host process; it re-reads too.
+    expect(webProviders).toHaveBeenCalled()
   })
 
   it('re-reads the credential when the Host reports the watched reference changed', async () => {
@@ -235,7 +244,7 @@ describe('ui-settings-plugins apply', () => {
     declareRoot(slots)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    expect(slots.entries('settings.plugin.item')).toHaveLength(4)
+    expect(slots.entries('settings.plugin.item')).toHaveLength(5)
 
     await fiber.dispose()
 

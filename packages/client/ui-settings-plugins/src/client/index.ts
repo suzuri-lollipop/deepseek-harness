@@ -27,12 +27,14 @@ import { PluginsSettingsSection } from './PluginsSettingsSection.tsx'
 import type { PluginsSettingsSectionInjected, PluginsSettingsTabEntry } from './PluginsSettingsSection.tsx'
 import { SubagentModelSelectionCard } from './SubagentModelSelectionCard.tsx'
 import { WebSearchCard } from './WebSearchCard.tsx'
+import { WebSearchProviderCard } from './WebSearchProviderCard.tsx'
 import { AGENT_LOOP_NS, AgentLoopCardController } from './agent-loop-card-controller.ts'
 import { SHELL_NS, BashCardController } from './bash-card-controller.ts'
 import { ConfigurablePluginsTabController } from './tab-store.ts'
 import {
   SUBAGENT_MODEL_SELECTION_NS, SubagentModelSelectionCardController,
 } from './subagent-model-selection-card-controller.ts'
+import { WEB_PROVIDER_NS, WebSearchProviderCardController } from './web-search-provider-card-controller.ts'
 import { WEB_SEARCH_NS, WebSearchCardController } from './web-search-card-controller.ts'
 import { en, zh } from './locales.ts'
 
@@ -48,13 +50,16 @@ export type {
 export type { AgentLoopCardFace, AgentLoopCardState } from './agent-loop-card-controller.ts'
 export type { BashCardFace, BashCardState } from './bash-card-controller.ts'
 export type { WebSearchCardFace, WebSearchCardState } from './web-search-card-controller.ts'
+export type {
+  WebProviderOption, WebSearchProviderCardFace, WebSearchProviderCardState,
+} from './web-search-provider-card-controller.ts'
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'settings.plugins'
 
 /** Required services (cordis fiber inject). */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.credentials', 'remote.session', 'settingsScope',
+  'slots', 'locale', 'remote', 'remote.credentials', 'remote.session', 'remote.web', 'settingsScope',
 ]
 
 /**
@@ -73,6 +78,8 @@ export function apply(ctx: ClientContext): void {
     ctx.settingsScope.bind({ namespace: SUBAGENT_MODEL_SELECTION_NS }),
     ctx,
   )
+  const webProvider = new WebSearchProviderCardController(
+    ctx.settingsScope.bind({ namespace: WEB_PROVIDER_NS }), ctx)
 
   // The credential a card reports is not part of any settings section, so its
   // scope publishes nothing when one is written. This is the only signal that
@@ -92,6 +99,11 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(
     () => ctx.on('connection/reset', () => { subagentModelSelection.resetConnection() }),
     'ui-settings-plugins: subagent connection generation',
+  )
+  // The inventory describes one Host process; a reconnect may reach another.
+  ctx.effect(
+    () => ctx.on('connection/reset', () => { webProvider.refresh() }),
+    'ui-settings-plugins: provider inventory generation',
   )
   ctx.effect(() => () => { subagentModelSelection.dispose() }, 'ui-settings-plugins: subagent preference')
 
@@ -189,5 +201,11 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       inject: () => webSearch.inject(),
     }, WebSearchCard)
+    yield ctx.slots.register({
+      name: 'settings.plugin.item',
+      key: WEB_PROVIDER_NS,
+      locale: NS,
+      inject: () => webProvider.inject(),
+    }, WebSearchProviderCard)
   })
 }

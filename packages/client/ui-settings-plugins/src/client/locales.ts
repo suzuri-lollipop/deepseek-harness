@@ -11,6 +11,9 @@ export type PluginsSettingsLocaleKey =
   | 'webSearchTitle' | 'webSearchDescription'
   | 'webSearchApiKey' | 'webSearchApiKeyHint' | 'webSearchApiKeySet' | 'webSearchApiKeyUnset'
   | 'webSearchBaseUrl' | 'webSearchBaseUrlHint' | 'webSearchMaxUses' | 'webSearchMaxUsesHint'
+  | 'webProviderTitle' | 'webProviderDescription' | 'webProviderField' | 'webProviderHint'
+  | 'webProviderAuto' | 'webProviderUnavailable' | 'webProviderLoadFailed' | 'webProviderRetry'
+  | 'webProviderNameDeepSeek' | 'webProviderNameBrave' | 'webProviderNameExa'
   | 'subagentModelSelectionTitle' | 'subagentModelSelectionDescription'
   | 'subagentModelSelectionToggle' | 'subagentModelSelectionChoose' | 'subagentModelSelectionAllowed'
   | 'subagentModelSelectionLoading' | 'subagentModelSelectionLoadFailed' | 'subagentModelSelectionRetry'
@@ -57,6 +60,17 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   webSearchBaseUrlHint: 'Leave blank to use the provider default.',
   webSearchMaxUses: 'Max searches per request',
   webSearchMaxUsesHint: 'How many times one request may search before it must answer.',
+  webProviderTitle: 'Web search routing',
+  webProviderDescription: 'Choose which provider answers web searches.',
+  webProviderField: 'Search provider',
+  webProviderHint: 'The list comes from the providers this deployment registers. Auto applies the deployment default.',
+  webProviderAuto: 'Auto (deployment default)',
+  webProviderUnavailable: 'unavailable',
+  webProviderLoadFailed: 'The provider list could not be loaded.',
+  webProviderRetry: 'Retry',
+  webProviderNameDeepSeek: 'DeepSeek (official)',
+  webProviderNameBrave: 'Brave Search',
+  webProviderNameExa: 'Exa',
   subagentModelSelectionTitle: 'Subagent',
   subagentModelSelectionDescription: 'Control which models agents may choose for subagents.',
   subagentModelSelectionToggle: 'Allow agents to choose models for subagents',
@@ -113,6 +127,17 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   webSearchBaseUrlHint: '留空则使用提供方默认地址。',
   webSearchMaxUses: '单次请求最多搜索次数',
   webSearchMaxUsesHint: '一次请求在必须作答前最多可以搜索多少次。',
+  webProviderTitle: '网页搜索路由',
+  webProviderDescription: '选择由哪个提供方响应网页搜索。',
+  webProviderField: '搜索提供方',
+  webProviderHint: '列表来自本部署注册的提供方。选择自动表示采用部署默认。',
+  webProviderAuto: '自动（部署默认）',
+  webProviderUnavailable: '不可用',
+  webProviderLoadFailed: '无法加载提供方列表。',
+  webProviderRetry: '重试',
+  webProviderNameDeepSeek: 'DeepSeek（官方）',
+  webProviderNameBrave: 'Brave Search',
+  webProviderNameExa: 'Exa',
   subagentModelSelectionTitle: 'Subagent',
   subagentModelSelectionDescription: '控制 Agent 为 Subagent 选择模型的权限。',
   subagentModelSelectionToggle: '允许 Agent 为 Subagent 选择模型',

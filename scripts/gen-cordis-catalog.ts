@@ -625,6 +625,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   WebFetchProvider: 'web.md',
   WebFetchRequest: 'web.md',
   WebFetchResult: 'web.md',
+  WebProviderSummary: 'web.md',
+  WebProviderInventory: 'web.md',
   WebSearchProvider: 'web.md',
   WebSearchRequest: 'web.md',
   WebSearchResult: 'web.md',

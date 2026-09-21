@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SecretField, ValueField } from '../src/client/fields.tsx'
+import { ChoiceField, SecretField, ValueField } from '../src/client/fields.tsx'
 
 afterEach(cleanup)
 
@@ -78,6 +78,61 @@ describe('ValueField', () => {
     render(<ValueField {...frame} disabled overridden text="9000" onEdit={vi.fn()} onReset={vi.fn()} />)
 
     expect(screen.getByLabelText('Command timeout')).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: 'Reset to default' })).toHaveProperty('disabled', true)
+  })
+})
+
+describe('ChoiceField', () => {
+  const choice = {
+    id: 'provider',
+    label: 'Search provider',
+    hint: 'Which provider answers web searches.',
+    overriddenLabel: 'Overridden',
+    resetLabel: 'Reset to default',
+    disabled: false,
+    overridden: false,
+    options: [
+      { value: '', label: 'Auto (deployment default)', disabled: false },
+      { value: 'deepseek-official', label: 'DeepSeek', disabled: false },
+      { value: 'brave', label: 'Brave — unavailable', disabled: true },
+    ],
+  }
+
+  it('stages the picked option without writing', () => {
+    const onEdit = vi.fn()
+    render(<ChoiceField {...choice} text="" onEdit={onEdit} onReset={vi.fn()} />)
+    const select = screen.getByLabelText('Search provider')
+    expect(select).toHaveProperty('value', '')
+
+    fireEvent.change(select, { target: { value: 'deepseek-official' } })
+
+    expect(onEdit).toHaveBeenCalledWith('deepseek-official')
+  })
+
+  it('renders a disabled option for a choice that cannot answer', () => {
+    render(<ChoiceField {...choice} text="brave" onEdit={vi.fn()} onReset={vi.fn()} />)
+    const select = screen.getByLabelText('Search provider') as HTMLSelectElement
+
+    expect(select).toHaveProperty('value', 'brave')
+    expect(select.options[2]?.disabled).toBe(true)
+  })
+
+  it('offers the reset only while an override would stand', () => {
+    const onReset = vi.fn()
+    const { rerender } = render(<ChoiceField {...choice} text="deepseek-official" onEdit={vi.fn()} onReset={onReset} />)
+    expect(screen.queryByRole('button', { name: 'Reset to default' })).toBeNull()
+
+    rerender(<ChoiceField {...choice} overridden text="deepseek-official" onEdit={vi.fn()} onReset={onReset} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }))
+
+    expect(screen.getByText('Overridden')).toBeTruthy()
+    expect(onReset).toHaveBeenCalledOnce()
+  })
+
+  it('disables the control and its reset while the document is read-only', () => {
+    render(<ChoiceField {...choice} disabled overridden text="deepseek-official" onEdit={vi.fn()} onReset={vi.fn()} />)
+
+    expect(screen.getByLabelText('Search provider')).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: 'Reset to default' })).toHaveProperty('disabled', true)
   })
 })

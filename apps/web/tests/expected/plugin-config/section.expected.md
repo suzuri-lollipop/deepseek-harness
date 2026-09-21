@@ -28,6 +28,10 @@
   - tabpanel "插件配置":
     - list:
       - listitem:
+        - 'button "展开设置: Brave 网页搜索"':
+          - text: Brave 网页搜索 Brave Search API 搜索提供方。
+          - img
+      - listitem:
         - 'button "展开设置: 终端"':
           - text: 终端 限制 agent 运行的每一条命令。
           - img
@@ -42,4 +46,8 @@
       - listitem:
         - 'button "展开设置: 网页搜索"':
           - text: 网页搜索 DeepSeek 搜索提供方。
+          - img
+      - listitem:
+        - 'button "展开设置: 网页搜索路由"':
+          - text: 网页搜索路由 选择由哪个提供方响应网页搜索。
           - img

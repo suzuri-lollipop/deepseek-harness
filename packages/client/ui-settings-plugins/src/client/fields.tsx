@@ -89,6 +89,59 @@ export function ValueField(props: FieldProps & {
 }
 
 /**
+ * A staged choice from a Host-supplied list. The control shows the effective
+ * selection; an empty `text` is the auto arm, which stores nothing and lets the
+ * composition layer decide.
+ * @param props - the field's copy, the current selection, and the options.
+ * @returns the labelled control.
+ */
+export function ChoiceField(props: Pick<
+  FieldProps, 'id' | 'label' | 'hint' | 'overridden' | 'overriddenLabel' | 'resetLabel' | 'disabled' | 'onEdit' | 'onReset'
+> & {
+  /** Currently selected option's value; the auto arm is the empty string. */
+  text: string
+  /** Selectable options, in the order the Host registered them. */
+  options: readonly { value: string; label: string; disabled: boolean }[]
+}) {
+  return (
+    <div className={css.field}>
+      <div className={css.head}>
+        <label className={css.label} htmlFor={props.id}>{props.label}</label>
+        {props.overridden
+          ? (
+            <span className={css.badges}>
+              <Tag tone="neutral">{props.overriddenLabel}</Tag>
+              <button
+                type="button"
+                className={css.reset}
+                disabled={props.disabled}
+                onClick={props.onReset}
+              >
+                {props.resetLabel}
+              </button>
+            </span>
+          )
+          : null}
+      </div>
+      <select
+        id={props.id}
+        className={css.select}
+        value={props.text}
+        disabled={props.disabled}
+        onChange={(event) => { props.onEdit(event.target.value) }}
+      >
+        {props.options.map(option => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <p className={css.hint}>{props.hint}</p>
+    </div>
+  )
+}
+
+/**
  * A write-only credential control. The value never rides a response, so the
  * control reports only whether one is configured and starts blank; a blank
  * draft writes nothing, which keeps the stored key rather than clearing it.
