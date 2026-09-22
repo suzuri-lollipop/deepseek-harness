@@ -458,9 +458,15 @@ export interface ToolRuntimeScheduler {
 
 /**
  * Scheduler entry point omitted from the generated named service API.
+ *
+ * The key comes from the global symbol registry because one process can load this
+ * package twice: the `dsh` source launch reads each plugin entry from its manifest
+ * `main` (built `lib/`) while tsconfig `paths` maps that entry's own bare imports to
+ * `src/`. A per-copy `Symbol(...)` would then miss the field on the other copy and
+ * `dsh-agent-loop` would read `undefined` at the first tool call.
  * @internal
  */
-export const TOOL_RUNTIME_SCHEDULER: unique symbol = Symbol('@deepseek-ai/dsh-tools.scheduler')
+export const TOOL_RUNTIME_SCHEDULER: unique symbol = Symbol.for('@deepseek-ai/dsh-tools.scheduler')
 
 /** Canonical error code for cancellation after a tool body was invoked. */
 export const TOOL_ABORTED = 'ABORTED'
