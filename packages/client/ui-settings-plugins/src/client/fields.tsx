@@ -6,7 +6,8 @@
  * card's save is the single point where a draft becomes a document mutation.
  */
 
-import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useState, type ReactNode } from 'react'
+import { IconInfoOutline14, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './fields.module.css'
 
 /** What every field control needs regardless of its value type. */
@@ -38,52 +39,86 @@ export interface FieldProps {
 }
 
 /**
+ * The "Overridden" tag and its reset control, shown when saving a field would
+ * leave a user-layer entry over the composition default. Shared by the staged
+ * controls so the badge and its reset never drift apart.
+ * @param props - the override state, its copy, and the reset action.
+ * @returns the badge, or nothing while the field is not overridden.
+ */
+function OverriddenBadge(props: Pick<FieldProps, 'overridden' | 'overriddenLabel' | 'resetLabel' | 'disabled' | 'onReset'>) {
+  if (!props.overridden) return null
+  return (
+    <span className={css.badges}>
+      <Tag tone="neutral">{props.overriddenLabel}</Tag>
+      <button
+        type="button"
+        className={css.reset}
+        disabled={props.disabled}
+        onClick={props.onReset}
+      >
+        {props.resetLabel}
+      </button>
+    </span>
+  )
+}
+
+/**
  * A staged value field. `numeric` only hints the keypad: which drafts a field
  * accepts is decided by its spec, so the control never silently rewrites what
  * the user typed.
  * @param props - the field's copy, its staged text, and the edit actions.
  * @returns the labelled control.
  */
-export function ValueField(props: FieldProps & {
+export function ValueField(props: Omit<FieldProps, 'hint'> & {
+  /** Optional explanation shown below the input. */
+  hint?: string
+  /** Rules disclosed by the information button beside the label. */
+  help?: { label: string; content: ReactNode }
   /** Hints a numeric keypad without narrowing what the control accepts. */
   numeric?: boolean
   /** Placeholder shown while the draft is empty. */
   placeholder?: string
 }) {
+  const [helpOpen, setHelpOpen] = useState(false)
+  const helpId = `${props.id}-help`
+  const messageId = `${props.id}-message`
+  const hasMessage = props.invalid || Boolean(props.hint)
+  const description = [hasMessage ? messageId : '', helpOpen ? helpId : ''].filter(Boolean).join(' ')
   return (
     <div className={css.field}>
       <div className={css.head}>
-        <label className={css.label} htmlFor={props.id}>{props.label}</label>
-        {props.overridden
-          ? (
-            <span className={css.badges}>
-              <Tag tone="neutral">{props.overriddenLabel}</Tag>
-              <button
-                type="button"
-                className={css.reset}
-                disabled={props.disabled}
-                onClick={props.onReset}
-              >
-                {props.resetLabel}
+        <div className={css.labelGroup}>
+          <label className={css.label} htmlFor={props.id}>{props.label}</label>
+          {props.help !== undefined
+            ? (
+              <button type="button" className={css.helpButton}
+                aria-label={props.help.label} aria-expanded={helpOpen} aria-controls={helpId}
+                onClick={() => { setHelpOpen(!helpOpen) }}>
+                <IconInfoOutline14 size={12} />
               </button>
-            </span>
-          )
-          : null}
+            )
+            : null}
+        </div>
+        <OverriddenBadge {...props} />
       </div>
       <input
         id={props.id}
-        className={props.invalid ? css.inputInvalid : css.input}
+        className={css.input}
         type="text"
         {...props.numeric === true ? { inputMode: 'numeric' as const } : {}}
         {...props.invalid ? { 'aria-invalid': true } : {}}
+        aria-describedby={description || undefined}
         value={props.text}
         placeholder={props.placeholder ?? ''}
         disabled={props.disabled}
         onChange={(event) => { props.onEdit(event.target.value) }}
       />
-      <p className={props.invalid ? css.invalid : css.hint}>
-        {props.invalid ? props.invalidLabel : props.hint}
-      </p>
+      {hasMessage
+        ? <p id={messageId} className={props.invalid ? css.invalid : css.hint}>{props.invalid ? props.invalidLabel : props.hint}</p>
+        : null}
+      {props.help !== undefined && helpOpen
+        ? <div id={helpId} className={css.help} role="region" aria-label={props.help.label}>{props.help.content}</div>
+        : null}
     </div>
   )
 }
@@ -107,21 +142,7 @@ export function ChoiceField(props: Pick<
     <div className={css.field}>
       <div className={css.head}>
         <label className={css.label} htmlFor={props.id}>{props.label}</label>
-        {props.overridden
-          ? (
-            <span className={css.badges}>
-              <Tag tone="neutral">{props.overriddenLabel}</Tag>
-              <button
-                type="button"
-                className={css.reset}
-                disabled={props.disabled}
-                onClick={props.onReset}
-              >
-                {props.resetLabel}
-              </button>
-            </span>
-          )
-          : null}
+        <OverriddenBadge {...props} />
       </div>
       <select
         id={props.id}

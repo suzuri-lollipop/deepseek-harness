@@ -12,9 +12,9 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.remote merge into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-// Type-only: pulls the `settings.plugin.item` SlotMap merge declared by the
-// plugin configuration section this card registers into.
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
+// Type-only: pulls the Plugins page's `plugins.item` SlotMap merge declared
+// by the page this card registers into.
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SettingsScope, SettingsScopeSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 

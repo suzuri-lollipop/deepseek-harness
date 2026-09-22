@@ -4,17 +4,17 @@
  * overlay edit and restart.
  */
 
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { ChoiceField } from './fields.tsx'
-import { PluginCard } from './PluginCard.tsx'
+import { PluginConfigForm } from './PluginConfigForm.tsx'
 import type { WebSearchProviderCardFace } from './web-search-provider-card-controller.ts'
-import type {} from './slot-contract.ts'
 import type { PluginsSettingsLocaleKey } from './locales.ts'
 import css from './WebSearchProviderCard.module.css'
 
 /** Props the renderer binds for the search-provider picker. */
 export type WebSearchProviderCardProps =
-  PropsRuntime<'settings.plugin.item'>
+  PropsRuntime<'plugins.item'>
   & PropsLocale<'settings.plugins'>
   & InjectFace<WebSearchProviderCardFace>
 
@@ -27,12 +27,13 @@ const PROVIDER_NAME_KEYS: Readonly<Record<string, PluginsSettingsLocaleKey>> = {
 
 /**
  * Render the search-provider picker.
- * @param props - locale copy, the card snapshot, and its form actions.
- * @returns the card.
+ * @param props - the view asked for, locale copy, the card snapshot, and its form actions.
+ * @returns the one-liner, or the form.
  */
 export function WebSearchProviderCard(props: WebSearchProviderCardProps) {
   const { t } = props
   const state = props.useWebSearchProviderCard(snapshot => snapshot)
+  if (props.view === 'summary') return t('webProviderDescription')
   const options = [
     { value: '', label: t('webProviderAuto'), disabled: false },
     ...state.providers.map((provider) => {
@@ -46,10 +47,8 @@ export function WebSearchProviderCard(props: WebSearchProviderCardProps) {
     }),
   ]
   return (
-    <PluginCard
+    <PluginConfigForm
       t={t}
-      titleKey="webProviderTitle"
-      descriptionKey="webProviderDescription"
       state={state}
       onSave={props.save}
       onDiscard={props.discard}
@@ -76,6 +75,6 @@ export function WebSearchProviderCard(props: WebSearchProviderCardProps) {
           </div>
         )
         : null}
-    </PluginCard>
+    </PluginConfigForm>
   )
 }

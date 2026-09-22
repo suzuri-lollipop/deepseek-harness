@@ -8,7 +8,7 @@ export type BraveSearchLocaleKey =
   | 'count' | 'countHint' | 'countInvalid'
   | 'country' | 'countryHint' | 'countryInvalid' | 'countryPlaceholder'
   | 'searchLang' | 'searchLangHint' | 'searchLangInvalid' | 'searchLangPlaceholder'
-  | 'expand' | 'collapse' | 'unsaved' | 'save' | 'saving' | 'discard'
+  | 'save' | 'saving'
   | 'readOnly' | 'saveFailed' | 'overridden' | 'reset'
 
 /** English copy. */
@@ -32,12 +32,8 @@ export const en: Record<BraveSearchLocaleKey, string> = {
   searchLangHint: "Two-letter language code (for example en). Blank uses Brave's default.",
   searchLangInvalid: 'Enter exactly two lower-case letters, or leave blank.',
   searchLangPlaceholder: 'en',
-  expand: 'Show settings',
-  collapse: 'Hide settings',
-  unsaved: 'Unsaved',
   save: 'Save',
   saving: 'Saving…',
-  discard: 'Discard',
   readOnly: 'This deployment stores settings read-only.',
   saveFailed: 'The deployment did not accept these values; they were left for you to correct.',
   overridden: 'Overridden',
@@ -65,12 +61,8 @@ export const zh: Record<BraveSearchLocaleKey, string> = {
   searchLangHint: '两字母语言码（例如 en）。留空使用 Brave 默认值。',
   searchLangInvalid: '请输入恰好两个小写字母，或留空。',
   searchLangPlaceholder: 'zh',
-  expand: '展开设置',
-  collapse: '收起设置',
-  unsaved: '未保存',
   save: '保存',
   saving: '正在保存…',
-  discard: '放弃',
   readOnly: '此部署以只读方式存储设置。',
   saveFailed: '部署未接受这些值；已为你保留以便修正。',
   overridden: '已覆盖',

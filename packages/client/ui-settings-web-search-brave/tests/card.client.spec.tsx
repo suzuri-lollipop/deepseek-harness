@@ -332,13 +332,14 @@ it('clears every code field by emptying it', async () => {
   })
 })
 
-it('a failed save keeps the card open and shows the failure line', async () => {
+it('a failed save keeps the draft and shows the failure line', async () => {
   const host = stubSettingsScope<BraveSearchSettings>()
   const credentials = credentialsApi(true)
   const controller = new BraveSearchCardController(host.scope, credentials.ctx)
   ready(host)
   const actions = controller.inject()
   const cardProps = {
+    view: 'page',
     t,
     useBraveSearchCard: bindSnapshotSelector(actions.hooks.braveSearchCard),
     edit: actions.edit,
@@ -347,13 +348,11 @@ it('a failed save keeps the card open and shows the failure line', async () => {
     discard: actions.discard,
   } as unknown as BraveSearchCardProps
   render(<BraveSearchCard {...cardProps} />)
-  fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
 
   fireEvent.change(input(en.baseURL), { target: { value: 'https://refused.test' } })
   fireEvent.click(screen.getByRole('button', { name: en.save }))
   await vi.waitFor(() => { expect(screen.getByText(en.saveFailed)).toBeTruthy() })
-  // The collapsed effect never fires while a failure stands.
-  expect(screen.getByRole('button', { name: `${en.collapse}: ${en.title}` })).toBeTruthy()
+  // The draft the Host refused to accept stays on screen for correction.
   expect(input(en.baseURL).value).toBe('https://refused.test')
 })
 
@@ -368,6 +367,7 @@ it('resets each code control through its badge button', async () => {
   })
   const actions = controller.inject()
   const cardProps = {
+    view: 'page',
     t,
     useBraveSearchCard: bindSnapshotSelector(actions.hooks.braveSearchCard),
     edit: actions.edit,
@@ -376,7 +376,6 @@ it('resets each code control through its badge button', async () => {
     discard: actions.discard,
   } as unknown as BraveSearchCardProps
   render(<BraveSearchCard {...cardProps} />)
-  fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
 
   fireEvent.click(screen.getByText(en.reset))
   expect(input(en.country).value).toBe('DE')
@@ -409,6 +408,7 @@ describe('BraveSearchCard', () => {
     if (served) ready(host, overrides)
     const actions = controller.inject()
     const cardProps = {
+      view: 'page',
       t,
       useBraveSearchCard: bindSnapshotSelector(actions.hooks.braveSearchCard),
       edit: actions.edit,
@@ -421,13 +421,19 @@ describe('BraveSearchCard', () => {
 
   it('renders nothing while the namespace is unavailable', () => {
     render(<BraveSearchCard {...props({}, false).cardProps} />)
-    expect(screen.queryByText(en.title)).toBeNull()
+    expect(screen.queryByRole('button', { name: en.save })).toBeNull()
   })
 
-  it('discloses the controls with their stored values', () => {
+  it('renders the one-liner as the list summary', () => {
+    const { cardProps } = props()
+    render(<BraveSearchCard {...cardProps} view="summary" />)
+    expect(screen.getByText(en.description)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.save })).toBeNull()
+  })
+
+  it('renders the controls with their stored values', () => {
     const { cardProps } = props({ baseURL: 'https://brave.test', count: 5 })
     render(<BraveSearchCard {...cardProps} />)
-    fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
 
     expect(input(en.apiKey).type).toBe('password')
     expect(input(en.baseURL).value).toBe('https://brave.test')
@@ -438,12 +444,10 @@ describe('BraveSearchCard', () => {
   it('stages typed text and writes it on save', async () => {
     const { cardProps, controller } = props()
     render(<BraveSearchCard {...cardProps} />)
-    fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
 
     fireEvent.change(input(en.country), { target: { value: 'usa' } })
     expect(screen.getByText(en.countryInvalid)).toBeTruthy()
     fireEvent.change(input(en.country), { target: { value: 'US' } })
-    expect(screen.getByText(en.unsaved)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.save }))
     await vi.waitFor(() => {
       expect(controller.inject().hooks.braveSearchCard.getSnapshot().country.overridden).toBe(true)
@@ -458,7 +462,6 @@ describe('BraveSearchCard', () => {
   it('edits and resets every staged control', async () => {
     const { cardProps, controller } = props({ baseURL: 'https://stored.test', count: 5, country: 'JP', searchLang: 'ja' })
     render(<BraveSearchCard {...cardProps} />)
-    fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
 
     fireEvent.change(input(en.apiKey), { target: { value: 'typed-token' } })
     fireEvent.change(input(en.baseURL), { target: { value: 'https://edited.test' } })
@@ -479,10 +482,6 @@ describe('BraveSearchCard', () => {
     await vi.waitFor(() => {
       expect(controller.inject().hooks.braveSearchCard.getSnapshot().dirty).toBe(false)
     })
-    // The settled save collapsed the card; reopen it before clearing overrides.
-    await vi.waitFor(() => {
-      fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
-    })
     const resets = screen.getAllByText(en.reset)
     expect(resets.length).toBeGreaterThan(0)
     for (const reset of resets) fireEvent.click(reset)
@@ -499,6 +498,7 @@ describe('BraveSearchCard', () => {
     host.publish({ status: 'ready', writable: false, value: {}, base: {}, user: {} })
     const actions = controller.inject()
     const cardProps = {
+      view: 'page',
       t,
       useBraveSearchCard: bindSnapshotSelector(actions.hooks.braveSearchCard),
       edit: actions.edit,
@@ -507,7 +507,6 @@ describe('BraveSearchCard', () => {
       discard: actions.discard,
     } as unknown as BraveSearchCardProps
     render(<BraveSearchCard {...cardProps} />)
-    fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
     expect(screen.getByText(en.readOnly)).toBeTruthy()
     expect(input(en.baseURL).disabled).toBe(true)
   })
@@ -519,6 +518,7 @@ describe('BraveSearchCard', () => {
     ready(host)
     const actions = controller.inject()
     const cardProps = {
+      view: 'page',
       t,
       useBraveSearchCard: bindSnapshotSelector(actions.hooks.braveSearchCard),
       edit: actions.edit,
@@ -527,7 +527,6 @@ describe('BraveSearchCard', () => {
       discard: actions.discard,
     } as unknown as BraveSearchCardProps
     render(<BraveSearchCard {...cardProps} />)
-    fireEvent.click(screen.getByRole('button', { name: `${en.expand}: ${en.title}` }))
     await vi.waitFor(() => { expect(screen.getByText(en.apiKeySet)).toBeTruthy() })
   })
 })

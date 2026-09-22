@@ -2,12 +2,13 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply as settingsApply, inject as settingsInject } from '@deepseek-ai/dsh-client-ui-settings/client'
-// Type-only: pulls the `settings.plugin.item` slot declaration into this program.
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
+// Type-only: pulls the `plugins.item` slot declaration into this program.
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { apply, inject, NS } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
 
@@ -18,6 +19,7 @@ async function bench(served?: string[]) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   const locale = new LocaleRuntime(ctx)
+  locale.setLocale('zh')
   ctx.provide('locale', locale)
   const describeCredentials = vi.fn(() => Promise.resolve({
     ok: false, error: new RemoteError('gateway/internal', 'no provider', {}),
@@ -42,11 +44,11 @@ async function bench(served?: string[]) {
   return { ctx, slots: ctx.get('slots') as SlotRegistry, describeCredentials, describeSettings, remote }
 }
 
-/** Declare the card slot the way the plugin configuration section does. */
-function declareItemSlot(slots: SlotRegistry): () => void {
+/** Declare the Plugins page's item slot the way its owner does. */
+function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
-    children: { 'settings.plugin.item': { kind: 'keyed', scope: 'root' } },
+    children: { 'plugins.item': { kind: 'list', scope: 'root' } },
   } as never, () => null)
 }
 
@@ -59,16 +61,19 @@ describe('ui-settings-web-search-brave apply', () => {
     expect(inject).toEqual(['slots', 'locale', 'remote', 'remote.credentials', 'settingsScope'])
   })
 
-  it('registers the card under the provider namespace and its copy dictionary', async () => {
+  it('registers the card as a Plugins page item while the provider namespace is served', async () => {
     const { ctx, slots } = await bench(['web-search-brave'])
-    const disposeSlot = declareItemSlot(slots)
+    const offRoot = declareRoot(slots)
 
     const fiber = await ctx.plugin({ inject: [...inject], apply }).await()
 
-    const entries = slots.entries('settings.plugin.item')
-    expect(entries.map(entry => entry.options.key)).toContain('web-search-brave')
-    const card = entries.find(entry => entry.options.key === 'web-search-brave')!
+    await vi.waitFor(() => {
+      expect(slots.entries('plugins.item').filter(entry => entry.options.id === 'web-search-brave'))
+        .toHaveLength(1)
+    })
+    const card = slots.entries('plugins.item').find(entry => entry.options.id === 'web-search-brave')!
     expect(card.locale).toBe(NS)
+    expect(resolveSlotLabel(card.options.label)).toBe('Brave 网页搜索')
     // The injected face carries the snapshot store and the four form actions.
     const face = (card.inject as unknown as () => Record<string, unknown>)()
     expect(Object.keys(face)).toEqual(
@@ -76,14 +81,22 @@ describe('ui-settings-web-search-brave apply', () => {
     )
 
     await fiber.dispose()
-    expect(slots.entries('settings.plugin.item').filter(entry => entry.options.key === 'web-search-brave'))
+    expect(slots.entries('plugins.item').filter(entry => entry.options.id === 'web-search-brave'))
       .toHaveLength(0)
-    disposeSlot()
+    offRoot()
+  })
+
+  it('contributes no page when the Host does not serve the provider namespace', async () => {
+    const { ctx, slots } = await bench(['shell'])
+    const offRoot = declareRoot(slots)
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    await Promise.resolve()
+    expect(slots.entries('plugins.item')).toHaveLength(0)
+    offRoot()
   })
 
   it('re-reads the credential when the Host reports the watched reference changed', async () => {
-    const { ctx, slots, describeCredentials, remote } = await bench(['web-search-brave'])
-    const disposeSlot = declareItemSlot(slots)
+    const { ctx, describeCredentials, remote } = await bench(['web-search-brave'])
     await ctx.plugin({ inject: [...inject], apply }).await()
     await vi.waitFor(() => { expect(describeCredentials).toHaveBeenCalled() })
     describeCredentials.mockClear()
@@ -97,8 +110,6 @@ describe('ui-settings-web-search-brave apply', () => {
     remote.emit('credentials/reference-updated', ['SOME_OTHER_KEY'])
     await Promise.resolve()
     expect(describeCredentials).not.toHaveBeenCalled()
-
-    disposeSlot()
   })
 
 })

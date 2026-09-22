@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-有了 `dsh-client-ui-settings-web-search-brave`，用户可以在 Web GUI 中配置 Brave Search API 提供方，而不必编辑组合文件。卡片仅在部署组装了 `web-search-brave` 提供方时出现在 Settings > Plugins > Plugin configuration 标签页，并覆盖该提供方的全部可配置面：订阅令牌（经凭据域存储，绝不写入设置文档）、接口地址、每次搜索默认结果数、国家与搜索语言。编辑在保存前保持暂存；已提交的变更无需重启即作用于下一次搜索。从未挂载该提供方的部署完全看不到此卡片。
+有了 `dsh-client-ui-settings-web-search-brave`，用户可以在 Web GUI 中配置 Brave Search API 提供方，而不必编辑组合文件。卡片仅在部署组装了 `web-search-brave` 提供方时出现在 Settings > Plugins 页面，以一行摘要列出并展开其配置表单，覆盖该提供方的全部可配置面：订阅令牌（经凭据域存储，绝不写入设置文档）、接口地址、每次搜索默认结果数、国家与搜索语言。编辑在保存前保持暂存；已提交的变更无需重启即作用于下一次搜索。从未挂载该提供方的部署完全看不到此卡片。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在 web 组合中同时挂载提供方与本卡片；卡片以 `web-search-brave` 命名空间注册进插件配置标签页，且在该命名空间未被服务时不渲染任何内容。
+在 web 组合中同时挂载提供方与本卡片；卡片以 `web-search-brave` 命名空间向 Plugins 页面贡献一行摘要与其配置表单，且在该命名空间未被服务时两者都不出现。
 
 ```yaml
 - name: '@deepseek-ai/dsh-web'
@@ -59,8 +59,8 @@ kind: "package-reference"
 
 ### 设计理念
 
-- **按命名空间键控的贡献。** 插件配置标签页用 slot key 把卡片与受服务的命名空间配对，因此本包在 `web-search-brave` 下注册自己的卡片，标签页永远不需要理解该命名空间的含义。Host 未服务它——即部署没有该提供方——时，卡片根本不会被派发。
-- **自有外观，共享契约。** 功能插件不能导入另一插件的组件，因此本包自带卡片外壳与字段控件的副本，同时仅以 type-only 方式消费标签页包导出的类型（`CardShell`、`CardActions`、`CardFieldState`）。状态形态与动作动词与已交付卡片保持一致。
+- **按命名空间键控的贡献。** 本包为 `web-search-brave` 注册一个 `plugins.item`，因此 Plugins 页面把其一行摘要与配置表单同受服务的命名空间配对，页面永远不需要理解该命名空间的含义。Host 未服务它——即部署没有该提供方——时，卡片根本不会被派发。
+- **自有控件，共享 slot。** 功能插件不能导入另一插件的组件，因此本包自带字段控件；Plugins 页面提供标题外观，卡片仅通过页面的 `plugins.item` slot 与共享的 locale 和 settings-scope Context 贡献摘要行与表单主体。
 - **令牌留在段外。** 否则字面值会随每一次（虽经脱敏但字段仍在的）设置读取外流；凭据域只回答某引用是否已配置，写入也经由该域。
 
 ### 源码地图
@@ -70,8 +70,8 @@ kind: "package-reference"
 | [`src/index.ts`](src/index.ts) | Host Loader 入口（空 body；一切由浏览器半负责） |
 | [`src/client/index.ts`](src/client/index.ts) | 浏览器插件：词典、scope 绑定、slot 注册 |
 | [`src/client/brave-search-card-controller.ts`](src/client/brave-search-card-controller.ts) | 暂存表单、字段规格、凭据联接、注入 face |
-| [`src/client/brave-search-card-form.tsx`](src/client/brave-search-card-form.tsx) | 由快照渲染的卡片外壳与字段控件 |
-| [`src/client/BraveSearchCard.tsx`](src/client/BraveSearchCard.tsx) | 绑定快照 hook 与动作的 slot 组件 |
+| [`src/client/brave-search-card-form.tsx`](src/client/brave-search-card-form.tsx) | 由快照渲染的页面表单主体——暂存字段控件与保存页脚 |
+| [`src/client/BraveSearchCard.tsx`](src/client/BraveSearchCard.tsx) | slot 组件：一行摘要，或绑定快照 hook 与动作的表单 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 卡片的英文与中文文案 |
 | — | 不发布运行时 invariant 伴随件；本包除所属 seam 上已强制的约定外，不暴露独立事件序列或可变数据关系。 |
 
@@ -83,7 +83,7 @@ kind: "package-reference"
 ## 进一步探索
 
 - [Web 搜索提供方卡片 cookbook](../../../docs/cookbook/adding-a-settings-card.zh.md) —— 本包遵循的按命名空间键控卡片路径。
-- [dsh-client-ui-settings-plugins](../ui-settings-plugins/README.zh.md) —— Plugins 分区与可配置插件标签页。
+- [dsh-client-ui-settings-plugins](../ui-settings-plugins/README.zh.md) —— 承载本卡片摘要与表单的 Plugins 页面。
 - [dsh-web-search-brave](../../web/web-search-brave/README.zh.md) —— 本卡片所编辑 Settings 段的 Host 提供方。
 - [Web 子系统](../../../docs/subsystems/web.zh.md) —— 提供方身后的搜索 seam。
 
@@ -118,6 +118,6 @@ kind: "package-reference"
 
 #### 未来：把卡片外观收拢到单一所有者
 
-目前有两个包渲染同一套卡片外壳与字段控件（本包与 `ui-settings-plugins`）。若第三个提供方卡片落地，应把外观与暂存表单模型提升到一个窄的静态所有者，而不是再复制一份；cookbook 记录了它们今天为何无法互相导入。
+目前有两个包渲染同一套字段控件（本包与 `ui-settings-plugins`）。若第三个提供方卡片落地，应把控件与暂存表单模型提升到一个窄的静态所有者，而不是再复制一份；cookbook 记录了它们今天为何无法互相导入。
 
 </details>

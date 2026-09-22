@@ -1,13 +1,12 @@
 /**
- * The card's own chrome: the shared plugin-card shell (header, disclosure,
- * save/discard footer) and its staged field controls. A feature plugin cannot
- * import another plugin's components, so this package carries its copy of the
- * chrome it renders; the state and action types stay the tab package's.
+ * The Brave card's page body: its staged field controls and the save footer.
+ * The Plugins page supplies the surrounding title chrome; a feature plugin
+ * cannot import another plugin's components, so this package carries its own
+ * copy of the controls it renders. Leaving the page discards staged edits.
  */
 
-import { useEffect, useRef, useState } from 'react'
-import clsx from 'clsx'
-import { IconChevronDownOutline14, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useRef } from 'react'
+import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: the card state shape published by the injected face.
 import type { BraveSearchCardState } from './brave-search-card-controller.ts'
 
@@ -152,141 +151,102 @@ export interface BraveSearchCardFormProps {
 
 /* jscpd:ignore-start -- see the fields note above; the card shell is likewise this package's own copy */
 /**
- * Render one plugin card: a header naming the plugin and disclosing its
- * controls in place, with the save that writes them. Disclosure is
- * card-local state; staged edits outlive collapsing, so the header marks a
- * card holding unsaved edits. A card renders nothing while its namespace is
- * unavailable.
+ * Render one plugin's configuration form as the Plugins page shows it: the
+ * read-only notice when the deployment stores settings read-only, the
+ * provider's controls, and the save that writes every staged edit. The page
+ * draws the plugin's title and one-liner itself, and discards the draft when it
+ * unmounts. The form renders nothing while its namespace is unavailable.
  * @param props - the card's copy, form state, and actions.
- * @returns the card, or nothing when the namespace is unavailable.
+ * @returns the form, or nothing when the namespace is unavailable.
  */
 export function BraveSearchCardForm(props: BraveSearchCardFormProps) {
   const { t, state } = props
-  const [open, setOpen] = useState(false)
-  const saveStarted = useRef(false)
-  // Collapse only after Host-confirmed settlement; a rejected write keeps its
-  // diagnostics and retained drafts visible for correction.
-  useEffect(() => {
-    if (state.saving) {
-      saveStarted.current = true
-      return
-    }
-    if (!saveStarted.current) return
-    saveStarted.current = false
-    if (!state.dirty && !state.failed) setOpen(false)
-  }, [state.dirty, state.failed, state.saving])
+  const discard = useRef(props.onDiscard)
+  discard.current = props.onDiscard
+  useEffect(() => () => { discard.current() }, [])
   if (!state.available) return null
-  const title = t('title')
   const blocked = !state.dirty || state.invalid || state.saving
   const fieldCopy = {
     overriddenLabel: t('overridden'),
     resetLabel: t('reset'),
   }
   return (
-    <li className={clsx(css.card, open && css.cardOpen)}>
-      <button
-        type="button"
-        className={css.header}
-        aria-expanded={open}
-        aria-label={`${t(open ? 'collapse' : 'expand')}: ${title}`}
-        onClick={() => { setOpen(!open) }}
-      >
-        <span className={css.headText}>
-          <span className={css.name}>{title}</span>
-          <span className={css.description}>{t('description')}</span>
-        </span>
-        {state.dirty ? <Tag tone="neutral" className={css.pending}>{t('unsaved')}</Tag> : null}
-        <IconChevronDownOutline14 className={clsx(css.chevron, open && css.chevronOpen)} />
-      </button>
-      {open
-        ? (
-          <div className={css.body}>
-            {!state.writable ? <p className={css.readOnly} role="status">{t('readOnly')}</p> : null}
-            <SecretField
-              id="plugin-config-web-search-brave-key"
-              label={t('apiKey')}
-              hint={t('apiKeyHint')}
-              // The credentials domain accepts a token even when the settings
-              // document itself is read-only; they are separate stores with
-              // separate refusals. Its own writability is what disables this
-              // control — a token sourced from the process environment cannot
-              // be written from here.
-              disabled={!state.apiKeyWritable}
-              text={state.apiKey.text}
-              configured={state.apiKeyConfigured}
-              stateLabel={state.apiKeyConfigured ? t('apiKeySet') : t('apiKeyUnset')}
-              onEdit={(text) => { props.onEdit('apiKey', text) }}
-            />
-            <ValueField
-              id="plugin-config-web-search-brave-endpoint"
-              label={t('baseURL')}
-              hint={t('baseURLHint')}
-              invalidLabel={t('baseURLHint')}
-              disabled={!state.writable}
-              {...fieldCopy}
-              {...state.baseURL}
-              onEdit={(text) => { props.onEdit('baseURL', text) }}
-              onReset={() => { props.onResetField('baseURL') }}
-            />
-            <ValueField
-              id="plugin-config-web-search-brave-count"
-              label={t('count')}
-              hint={t('countHint')}
-              invalidLabel={t('countInvalid')}
-              numeric
-              disabled={!state.writable}
-              {...fieldCopy}
-              {...state.count}
-              onEdit={(text) => { props.onEdit('count', text) }}
-              onReset={() => { props.onResetField('count') }}
-            />
-            <ValueField
-              id="plugin-config-web-search-brave-country"
-              label={t('country')}
-              hint={t('countryHint')}
-              invalidLabel={t('countryInvalid')}
-              placeholder={t('countryPlaceholder')}
-              disabled={!state.writable}
-              {...fieldCopy}
-              {...state.country}
-              onEdit={(text) => { props.onEdit('country', text) }}
-              onReset={() => { props.onResetField('country') }}
-            />
-            <ValueField
-              id="plugin-config-web-search-brave-lang"
-              label={t('searchLang')}
-              hint={t('searchLangHint')}
-              invalidLabel={t('searchLangInvalid')}
-              placeholder={t('searchLangPlaceholder')}
-              disabled={!state.writable}
-              {...fieldCopy}
-              {...state.searchLang}
-              onEdit={(text) => { props.onEdit('searchLang', text) }}
-              onReset={() => { props.onResetField('searchLang') }}
-            />
-            <div className={css.footer}>
-              {state.failed ? <p className={css.failed} role="status">{t('saveFailed')}</p> : null}
-              <button
-                type="button"
-                className={css.discard}
-                disabled={!state.dirty || state.saving}
-                onClick={props.onDiscard}
-              >
-                {t('discard')}
-              </button>
-              <button
-                type="button"
-                className={css.save}
-                disabled={blocked}
-                onClick={props.onSave}
-              >
-                {t(state.saving ? 'saving' : 'save')}
-              </button>
-            </div>
-          </div>
-        )
-        : null}
-    </li>
+    <div className={css.body}>
+      {!state.writable ? <p className={css.readOnly} role="status">{t('readOnly')}</p> : null}
+      <SecretField
+        id="plugin-config-web-search-brave-key"
+        label={t('apiKey')}
+        hint={t('apiKeyHint')}
+        // The credentials domain accepts a token even when the settings
+        // document itself is read-only; they are separate stores with
+        // separate refusals. Its own writability is what disables this
+        // control — a token sourced from the process environment cannot
+        // be written from here.
+        disabled={!state.apiKeyWritable}
+        text={state.apiKey.text}
+        configured={state.apiKeyConfigured}
+        stateLabel={state.apiKeyConfigured ? t('apiKeySet') : t('apiKeyUnset')}
+        onEdit={(text) => { props.onEdit('apiKey', text) }}
+      />
+      <ValueField
+        id="plugin-config-web-search-brave-endpoint"
+        label={t('baseURL')}
+        hint={t('baseURLHint')}
+        invalidLabel={t('baseURLHint')}
+        disabled={!state.writable}
+        {...fieldCopy}
+        {...state.baseURL}
+        onEdit={(text) => { props.onEdit('baseURL', text) }}
+        onReset={() => { props.onResetField('baseURL') }}
+      />
+      <ValueField
+        id="plugin-config-web-search-brave-count"
+        label={t('count')}
+        hint={t('countHint')}
+        invalidLabel={t('countInvalid')}
+        numeric
+        disabled={!state.writable}
+        {...fieldCopy}
+        {...state.count}
+        onEdit={(text) => { props.onEdit('count', text) }}
+        onReset={() => { props.onResetField('count') }}
+      />
+      <ValueField
+        id="plugin-config-web-search-brave-country"
+        label={t('country')}
+        hint={t('countryHint')}
+        invalidLabel={t('countryInvalid')}
+        placeholder={t('countryPlaceholder')}
+        disabled={!state.writable}
+        {...fieldCopy}
+        {...state.country}
+        onEdit={(text) => { props.onEdit('country', text) }}
+        onReset={() => { props.onResetField('country') }}
+      />
+      <ValueField
+        id="plugin-config-web-search-brave-lang"
+        label={t('searchLang')}
+        hint={t('searchLangHint')}
+        invalidLabel={t('searchLangInvalid')}
+        placeholder={t('searchLangPlaceholder')}
+        disabled={!state.writable}
+        {...fieldCopy}
+        {...state.searchLang}
+        onEdit={(text) => { props.onEdit('searchLang', text) }}
+        onReset={() => { props.onResetField('searchLang') }}
+      />
+      <div className={css.footer}>
+        {state.failed ? <p className={css.failed} role="status">{t('saveFailed')}</p> : null}
+        <button
+          type="button"
+          className={css.save}
+          disabled={blocked}
+          onClick={props.onSave}
+        >
+          {t(state.saving ? 'saving' : 'save')}
+        </button>
+      </div>
+    </div>
   )
 }
 /* jscpd:ignore-end */

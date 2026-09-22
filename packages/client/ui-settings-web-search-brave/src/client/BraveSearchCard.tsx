@@ -6,24 +6,25 @@
  */
 
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-// Type-only: pulls the `settings.plugin.item` SlotMap merge declared by the
-// plugin configuration section; the renderer dispatches this card there.
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
+// Type-only: pulls the Plugins page's `plugins.item` SlotMap merge; the page
+// dispatches this card there, as a summary line or its configuration form.
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { BraveSearchCardForm } from './brave-search-card-form.tsx'
 import type { BraveSearchCardFace } from './brave-search-card-controller.ts'
 
 /** Props the renderer binds for the Brave search card. */
 export type BraveSearchCardProps =
-  PropsRuntime<'settings.plugin.item'>
+  PropsRuntime<'plugins.item'>
   & PropsLocale<'settings.webSearchBrave'>
   & InjectFace<BraveSearchCardFace>
 
 /**
  * Render the Brave search card.
- * @param props - locale copy, the card snapshot, and its form actions.
- * @returns the card.
+ * @param props - the view asked for, locale copy, the card snapshot, and its form actions.
+ * @returns the one-liner, or the form.
  */
 export function BraveSearchCard(props: BraveSearchCardProps) {
+  if (props.view === 'summary') return props.t('description')
   const state = props.useBraveSearchCard(snapshot => snapshot)
   return (
     <BraveSearchCardForm

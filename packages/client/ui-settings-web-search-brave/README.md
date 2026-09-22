@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-With `dsh-client-ui-settings-web-search-brave`, a user configures the Brave Search API provider from the Web GUI instead of editing composition files. The card appears on the Settings > Plugins > Plugin configuration tab only when the deployment composes the `web-search-brave` provider, and it edits that provider's whole surface: subscription token (stored through the credentials domain, never in the settings document), endpoint, default results per search, country, and search language. Edits are staged until Save; a committed change reaches the next search without a restart. A deployment that never mounts the provider shows no trace of this card.
+With `dsh-client-ui-settings-web-search-brave`, a user configures the Brave Search API provider from the Web GUI instead of editing composition files. The card appears in the Settings > Plugins page only when the deployment composes the `web-search-brave` provider, as a one-line summary that opens its configuration form, editing that provider's whole surface: subscription token (stored through the credentials domain, never in the settings document), endpoint, default results per search, country, and search language. Edits are staged until Save; a committed change reaches the next search without a restart. A deployment that never mounts the provider shows no trace of this card.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ With `dsh-client-ui-settings-web-search-brave`, a user configures the Brave Sear
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the provider and this card together in a web composition; the card registers into the plugin-configuration tab under the `web-search-brave` namespace and renders nothing while that namespace is not served.
+Mount the provider and this card together in a web composition; the card contributes a one-line summary and its configuration form for the `web-search-brave` namespace to the Plugins page, and neither appears while that namespace is not served.
 
 ```yaml
 - name: '@deepseek-ai/dsh-web'
@@ -59,8 +59,8 @@ This section explains the design decisions behind the card; the observable behav
 
 ### Design philosophy
 
-- **Namespace-keyed contribution.** The plugin-configuration tab pairs cards with served namespaces by slot key, so this package registers its own card under `web-search-brave` and the tab never learns what the namespace means. When the Host does not serve it — a deployment without the provider — the card is never dispatched.
-- **Own chrome, shared contract.** A feature plugin cannot import another plugin's components, so this package carries its copy of the card shell and field controls while consuming only the tab package's exported types (`CardShell`, `CardActions`, `CardFieldState`) type-only. The state shape and action verbs stay identical to the shipped cards.
+- **Namespace-keyed contribution.** This package registers a `plugins.item` for the `web-search-brave` namespace, so the Plugins page pairs its one-line summary and configuration form with the served namespace and never learns what the namespace means. When the Host does not serve it — a deployment without the provider — the card is never dispatched.
+- **Own controls, shared slot.** A feature plugin cannot import another plugin's components, so this package renders its own field controls; the Plugins page supplies the title chrome, and the card contributes only the summary line and the form body through the page's `plugins.item` slot and the shared locale and settings-scope Context.
 - **The token stays outside the section.** Its literal would otherwise ride every redacted-but-present settings read; the credentials domain answers only whether a reference is configured, and writes go through it.
 
 ### Source map
@@ -70,8 +70,8 @@ This section explains the design decisions behind the card; the observable behav
 | [`src/index.ts`](src/index.ts) | Host loader entry (inert body; the browser half owns everything) |
 | [`src/client/index.ts`](src/client/index.ts) | Browser plugin: dictionaries, scope binding, slot registration |
 | [`src/client/brave-search-card-controller.ts`](src/client/brave-search-card-controller.ts) | Staged form, field specs, credential join, injected face |
-| [`src/client/brave-search-card-form.tsx`](src/client/brave-search-card-form.tsx) | Card shell and field controls rendered from the snapshot |
-| [`src/client/BraveSearchCard.tsx`](src/client/BraveSearchCard.tsx) | Slot component binding the snapshot hook and actions |
+| [`src/client/brave-search-card-form.tsx`](src/client/brave-search-card-form.tsx) | Page form body — staged field controls and the save footer — rendered from the snapshot |
+| [`src/client/BraveSearchCard.tsx`](src/client/BraveSearchCard.tsx) | Slot component: the one-line summary, or the form bound to the snapshot hook and actions |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese copy for the card |
 | — | No runtime invariant companion is published; this package exposes no independent event sequence or mutable data relation beyond contracts enforced at its owning seam. |
 
@@ -83,7 +83,7 @@ This section explains the design decisions behind the card; the observable behav
 ## Further Exploration
 
 - [Web search provider card cookbook](../../../docs/cookbook/adding-a-settings-card.md) — the namespace-keyed card path this package follows.
-- [dsh-client-ui-settings-plugins](../ui-settings-plugins/README.md) — the Plugins section and configurable-plugin tab.
+- [dsh-client-ui-settings-plugins](../ui-settings-plugins/README.md) — the Plugins page that hosts this card's summary and form.
 - [dsh-web-search-brave](../../web/web-search-brave/README.md) — the Host provider whose settings namespace this card edits.
 - [Web subsystem](../../../docs/subsystems/web.md) — the search seam behind the provider.
 
@@ -118,6 +118,6 @@ This Dev Note is working context for maintainers: open questions and undecided d
 
 #### Future: fold the card chrome back into one owner
 
-Two packages now render the same card shell and field controls (this one and `ui-settings-plugins`). If a third provider card lands, promote the chrome and staged-form model to a narrow static owner instead of copying again; the cookbook records why they cannot be imported today.
+Two packages now render the same field controls (this one and `ui-settings-plugins`). If a third provider card lands, promote the controls and staged-form model to a narrow static owner instead of copying again; the cookbook records why they cannot be imported today.
 
 </details>

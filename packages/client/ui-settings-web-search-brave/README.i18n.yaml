@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-web-search-brave/README.md
-README.md: 8a3fe74cbfe5ff062f5c9b69a400af281500f443
-README.zh.md: 2943f3de69a5883c1fa83a2a49b8b2e284366ae9
+README.md: a758cb05f95f7da113f100db4f453f21fc299088
+README.zh.md: fb5bce08f40279494c68959440fc52a3a9f74f20
