@@ -120,6 +120,25 @@ export interface WebFetchProvider {
 }
 
 /**
+ * One registered provider as a configuration surface sees it. `available` is
+ * the provider's cheap local check evaluated at read time.
+ */
+export interface WebProviderSummary {
+  /** The registry key selecting this provider. */
+  readonly id: string
+  /** Whether the provider could take a request right now. */
+  readonly available: boolean
+}
+
+/** The seam's registered providers, partitioned by capability. */
+export interface WebProviderInventory {
+  /** Providers registered for search. */
+  readonly search: readonly WebProviderSummary[]
+  /** Providers registered for fetch. */
+  readonly fetch: readonly WebProviderSummary[]
+}
+
+/**
  * Typed web error with a machine-routable, open-string `code` and chained `cause`.
  * Consumers must tolerate provider-specific codes. Shared codes cover unavailable,
  * missing, unusable, ambiguous, or duplicate providers, cancellation, and provider failure;

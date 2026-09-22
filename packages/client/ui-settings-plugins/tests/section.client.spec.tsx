@@ -16,11 +16,14 @@ import { SubagentModelSelectionCard } from '../src/client/SubagentModelSelection
 import type { SubagentModelSelectionCardProps } from '../src/client/SubagentModelSelectionCard.tsx'
 import { WebSearchCard } from '../src/client/WebSearchCard.tsx'
 import type { WebSearchCardProps } from '../src/client/WebSearchCard.tsx'
+import { WebSearchProviderCard } from '../src/client/WebSearchProviderCard.tsx'
+import type { WebSearchProviderCardProps } from '../src/client/WebSearchProviderCard.tsx'
 import type { AgentLoopCardState } from '../src/client/agent-loop-card-controller.ts'
 import type { BashCardState } from '../src/client/bash-card-controller.ts'
 import type { CardFieldState, CardShell } from '../src/client/card-form.ts'
 import type { ConfigurablePluginsTabState } from '../src/client/tab-store.ts'
 import type { WebSearchCardState } from '../src/client/web-search-card-controller.ts'
+import type { WebSearchProviderCardState } from '../src/client/web-search-provider-card-controller.ts'
 import type { SubagentModelSelectionCardState } from '../src/client/subagent-model-selection-card-controller.ts'
 import { en } from '../src/client/locales.ts'
 
@@ -567,5 +570,99 @@ describe('WebSearchCard', () => {
       ['maxUses', '4'],
     ])
     expect(actions.resetField.mock.calls).toEqual([['baseURL'], ['maxUses']])
+  })
+})
+
+describe('WebSearchProviderCard', () => {
+  function renderWebProvider(state: Partial<WebSearchProviderCardState> = {}) {
+    const store = createSnapshotStore<WebSearchProviderCardState>({
+      ...settled,
+      searchProvider: field('deepseek-official'),
+      providers: [
+        { id: 'deepseek-official', available: true },
+        { id: 'brave', available: false },
+      ],
+      catalogStatus: 'ready',
+      ...state,
+    })
+    const actions = { ...cardActions(), retryProviders: vi.fn() }
+    const props = {
+      ...actions,
+      t,
+      useWebSearchProviderCard: bindSnapshotSelector(store),
+    } as unknown as WebSearchProviderCardProps
+    render(<WebSearchProviderCard {...props} />)
+    return { actions, store }
+  }
+
+  function selectProvider(): HTMLSelectElement {
+    return screen.getByLabelText(en.webProviderField) as HTMLSelectElement
+  }
+
+  it('offers the deployment default and each registered provider with its availability', () => {
+    renderWebProvider()
+    fireEvent.click(screen.getByText(en.webProviderTitle))
+
+    const select = selectProvider()
+    expect(select.value).toBe('deepseek-official')
+    expect([...select.options].map(option => option.value)).toEqual(['', 'deepseek-official', 'brave'])
+    expect(select.options[1]?.label).toBe(en.webProviderNameDeepSeek)
+    expect(select.options[2]?.label).toBe(`${en.webProviderNameBrave} — ${en.webProviderUnavailable}`)
+    expect(select.options[2]?.disabled).toBe(true)
+  })
+
+  it('stages the choice and the auto arm instead of writing', () => {
+    const { actions } = renderWebProvider()
+    fireEvent.click(screen.getByText(en.webProviderTitle))
+
+    const select = selectProvider()
+    fireEvent.change(select, { target: { value: 'brave' } })
+    fireEvent.change(select, { target: { value: '' } })
+
+    expect(actions.edit.mock.calls).toEqual([
+      ['searchProvider', 'brave'],
+      ['searchProvider', ''],
+    ])
+    expect(actions.save).not.toHaveBeenCalled()
+  })
+
+  it('offers the reset for an overridden selection and stages the clear', () => {
+    const { actions } = renderWebProvider({ searchProvider: field('brave', { overridden: true }) })
+    fireEvent.click(screen.getByText(en.webProviderTitle))
+
+    fireEvent.click(screen.getByRole('button', { name: en.reset }))
+
+    expect(actions.resetField).toHaveBeenCalledWith('searchProvider')
+  })
+
+  it('reports an inventory the Host refused and recovers through retry', () => {
+    const { actions } = renderWebProvider({ catalogStatus: 'error', providers: [] })
+    fireEvent.click(screen.getByText(en.webProviderTitle))
+
+    expect(screen.getByText(en.webProviderLoadFailed)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.webProviderRetry }))
+
+    expect(actions.retryProviders).toHaveBeenCalledOnce()
+  })
+
+  it('renders verbatim an id the copy does not name', () => {
+    renderWebProvider({
+      searchProvider: field('retired-provider'),
+      providers: [{ id: 'retired-provider', available: false }],
+    })
+    fireEvent.click(screen.getByText(en.webProviderTitle))
+
+    expect(selectProvider().value).toBe('retired-provider')
+    expect(selectProvider().options[1]?.label).toBe(`retired-provider — ${en.webProviderUnavailable}`)
+  })
+
+  it('stays hidden when unavailable and disables the control when read-only', () => {
+    renderWebProvider({ available: false })
+    expect(screen.queryByText(en.webProviderTitle)).toBeNull()
+
+    cleanup()
+    renderWebProvider({ writable: false })
+    fireEvent.click(screen.getByText(en.webProviderTitle))
+    expect(selectProvider().disabled).toBe(true)
   })
 })

@@ -98,6 +98,13 @@
     - id: plugin-inventory
       name: '@deepseek-ai/dsh-host-plugin-inventory'
 
+    # Alternative Web search provider behind the seam's `web` settings namespace.
+    # The base keeps `deepseek-official` pinned, so this row is inert until the
+    # Plugins page's Web search routing card selects `brave`; its key resolves
+    # from the credential store or launch environment at each search.
+    - id: web-search-brave
+      name: '@deepseek-ai/dsh-web-search-brave'
+
     # Session commands, cold reads, and live control over Typert Remote.
     - id: session-controller
       name: '@deepseek-ai/dsh-api-session-controller'
@@ -342,6 +349,12 @@
     # cards. A namespace this deployment does not expose renders nothing.
     - id: ui-settings-plugins
       name: '@deepseek-ai/dsh-client-ui-settings-plugins'
+
+    # Brave Search API provider card over the `web-search-brave` namespace. It
+    # appears only when the deployment composes that search provider; the tab
+    # dispatches cards by served namespace.
+    - id: ui-settings-web-search-brave
+      name: '@deepseek-ai/dsh-client-ui-settings-web-search-brave'
 
     # Plan control: the composer plan seat over the plan projection + /plan channel.
     - id: ui-plan

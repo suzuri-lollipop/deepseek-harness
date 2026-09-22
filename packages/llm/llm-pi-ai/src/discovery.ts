@@ -16,6 +16,11 @@
  * OpenAI-compatible and Anthropic Messages protocols are interrogated through
  * their native model-listing endpoints. The parser accepts the standard
  * `data` array and the enriched `models` map some compatible gateways expose.
+ * Beyond capacities it keeps what an entry discloses about itself: request
+ * modalities from an `architecture.input_modalities` list, and reasoning
+ * efforts from a flat `supported_reasoning_efforts` list (vLLM) or a nested
+ * `reasoning.supported_efforts` list (OpenRouter). A disclosed name pi-ai has
+ * no spelling for is dropped, since the adopted entry could not declare it.
  * Every other protocol reports that it cannot be interrogated so the surface
  * falls back to hand-entry rather than guessing its response fields.
  *
@@ -25,7 +30,8 @@
 import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
-import { catalogModels } from './catalog.ts'
+import { catalogModels, MODALITIES, THINKING_LEVELS } from './catalog.ts'
+import type { PiAiModality } from './catalog.ts'
 
 /**
  * Protocols whose model listing this module can read. OpenAI protocols use
@@ -68,6 +74,16 @@ interface ListingTopProvider {
   max_completion_tokens?: unknown
 }
 
+/** Request modalities an enriched listing nests under `architecture`. */
+interface ListingArchitecture {
+  input_modalities?: unknown
+}
+
+/** Reasoning disclosure some enriched listings nest under `reasoning`. */
+interface ListingReasoning {
+  supported_efforts?: unknown
+}
+
 /** One entry of a supported `GET /models` reply. */
 interface ListingEntry {
   id?: unknown
@@ -85,6 +101,10 @@ interface ListingEntry {
   maxTokens?: unknown
   limit?: ListingLimit | null
   top_provider?: ListingTopProvider | null
+  architecture?: ListingArchitecture | null
+  reasoning?: ListingReasoning | null
+  /** vLLM-style flat disclosure of the efforts this route accepts. */
+  supported_reasoning_efforts?: unknown
 }
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
@@ -101,6 +121,49 @@ function label(...candidates: readonly unknown[]): string | undefined {
     if (typeof candidate === 'string' && candidate.length > 0) return candidate
   }
   return undefined
+}
+
+/**
+ * The request modalities one disclosed list names, in disclosed order. A
+ * gateway may list a modality pi-ai has no spelling for (`file`, `audio`), or
+ * name one twice; each is left to the vocabulary check below, which keeps one
+ * row per declared modality. An endpoint that discloses nothing yields
+ * `undefined` — absence here means "the listing said nothing", never "text
+ * only".
+ */
+function disclosedInput(list: unknown): PiAiModality[] | undefined {
+  if (!Array.isArray(list)) return undefined
+  const declared: PiAiModality[] = []
+  for (const value of list as readonly unknown[]) {
+    const modality = MODALITIES.find(candidate => candidate === value)
+    if (modality !== undefined && !declared.includes(modality)) declared.push(modality)
+  }
+  return declared.length === 0 ? undefined : declared
+}
+
+/**
+ * The reasoning efforts the disclosed lists name, in disclosed order, each
+ * mapped to itself as its wire spelling. vLLM answers with a flat
+ * `supported_reasoning_efforts` list while OpenRouter nests
+ * `reasoning.supported_efforts`, and both spellings arrive here. pi-ai's levels
+ * are the identifiers dispatch accepts and the spellings these endpoints echo,
+ * so a disclosed name pi-ai has no level for (`auto`, `none`) is dropped rather
+ * than offered: an effort a picker shows but the endpoint rejects fails
+ * mid-turn, after the message is durable. An endpoint that discloses nothing
+ * yields `undefined`.
+ */
+function disclosedEfforts(...lists: readonly unknown[]): Record<string, string> | undefined {
+  const efforts: Record<string, string> = {}
+  let disclosed = false
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue
+    for (const value of list as readonly unknown[]) {
+      if (typeof value !== 'string' || !(THINKING_LEVELS as readonly string[]).includes(value)) continue
+      efforts[value] = value
+      disclosed = true
+    }
+  }
+  return disclosed ? efforts : undefined
 }
 
 /**
@@ -176,7 +239,9 @@ async function readBounded(response: Response, url: string): Promise<string> {
  * Entries without a usable id are skipped rather than failing the whole
  * interrogation: a single malformed row should not deny the user the rest of
  * a working endpoint's catalog. Missing names fall back to the adopted id so
- * the Web form receives a complete human-readable row.
+ * the Web form receives a complete human-readable row. Disclosed capabilities
+ * ride along so an adopted row keeps the efforts and modalities the endpoint
+ * stated for itself.
  */
 function readListing(body: unknown): LlmDiscoveredModel[] {
   const listing = body as { data?: unknown; models?: unknown } | null
@@ -219,11 +284,18 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.limit?.output,
       entry?.top_provider?.max_completion_tokens,
     )
+    const inputModalities = disclosedInput(entry?.architecture?.input_modalities)
+    const reasoningEfforts = disclosedEfforts(
+      entry?.supported_reasoning_efforts,
+      entry?.reasoning?.supported_efforts,
+    )
     models.push({
       id,
       name,
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
+      ...inputModalities === undefined ? {} : { inputModalities },
+      ...reasoningEfforts === undefined ? {} : { reasoningEfforts },
     })
   }
   return models

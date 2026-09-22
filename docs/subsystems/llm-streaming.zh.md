@@ -710,6 +710,20 @@ interface LlmDiscoveredModel {
   contextWindow?: number
   /** Maximum output tokens, when disclosed. */
   maxTokens?: number
+  /**
+   * Request modalities the endpoint discloses for this model. Absent means the
+   * listing stated nothing — not that the model is text-only. A modality this
+   * vocabulary does not name is left out rather than invented.
+   */
+  inputModalities?: readonly ModelModality[]
+  /**
+   * Reasoning efforts the endpoint discloses, keyed by the identifier the same
+   * adapter names in {@link GenerateOptions.reasoningEffort} and valued by the
+   * wire spelling that endpoint accepts. Absent means the listing stated
+   * nothing. An effort the adapter has no level for is left out, so an adopted
+   * entry never offers a control its endpoint would refuse.
+   */
+  reasoningEfforts?: Readonly<Record<string, string>>
 }
 ```
 

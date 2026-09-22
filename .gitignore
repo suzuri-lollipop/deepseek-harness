@@ -44,3 +44,6 @@ worktrees/
 .agents/worktrees/
 .typert-*/
 native/system/test/bin/
+# Ad-hoc debugging scratch files
+*.tmp.mjs
+probe[0-9]*.ts

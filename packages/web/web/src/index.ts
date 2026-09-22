@@ -2,16 +2,21 @@
  * Service Definition for the web access capability seam (`ctx.web`): registries and provider-selecting execution for search and
  * fetch. Duplicate ids are rejected. At execution time, a configured provider must exist and
  * be usable; without one, exactly one usable provider is required, so selection never depends
- * on registration order.
+ * on registration order. The seam also serves the `web` settings namespace and answers
+ * `providers()` over its Remote face, so configuration surfaces can offer the live registry.
  * @module @deepseek-ai/dsh-web
  */
 
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type {} from '@deepseek-ai/dsh-settings'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   WebFetchProvider,
   WebFetchRequest,
   WebFetchResult,
+  WebProviderInventory,
+  WebProviderSummary,
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,
@@ -26,6 +31,8 @@ export type {
   WebFetchProvider,
   WebFetchRequest,
   WebFetchResult,
+  WebProviderInventory,
+  WebProviderSummary,
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,
@@ -47,10 +54,11 @@ interface Selection<P> {
 }
 
 /**
- * Config for the web seam. `searchProvider` / `fetchProvider` pin which provider
- * wins for each capability; both are optional (a single registered usable
- * provider auto-selects). Operational overrides such as environment variables
- * must feed these same fields rather than introduce a hidden priority chain.
+ * Config for the web seam, served as the `web` settings namespace. `searchProvider` /
+ * `fetchProvider` pin which provider wins for each capability; both are optional (a single
+ * registered usable provider auto-selects). Operational overrides — the settings user layer
+ * edited from the GUI and the environment variables below — feed these same fields rather
+ * than introduce a hidden priority chain.
  */
 export interface WebRuntimeConfig {
   /** Explicit search provider id. Omitted = auto-select when exactly one usable. */
@@ -58,6 +66,9 @@ export interface WebRuntimeConfig {
   /** Explicit fetch provider id. Omitted = auto-select when exactly one usable. */
   readonly fetchProvider?: string
 }
+
+/** Settings namespace carrying the seam's live provider selection. */
+export const WEB_SETTINGS_NAMESPACE = 'web'
 
 /**
  * The web access service. Registered as `ctx.web` (one instance per context).
@@ -70,12 +81,17 @@ export interface WebRuntimeConfig {
  * - No id configured, exactly one registered usable provider → that provider.
  * - No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.
  * - No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.
+ *
+ * The configured id is read from the live `web` settings section, so a GUI write
+ * takes effect on the next call; the launch-environment values feed the same
+ * fields when no layer names one.
  */
-export class WebRuntime extends Service {
+export class WebRuntime extends TypertRemoteService {
   /**
-   * Provider selection config. Operational env overrides feed the SAME fields:
-   * `$DSH_WEB_SEARCH_PROVIDER` / `$DSH_WEB_FETCH_PROVIDER` are equivalent to
-   * `searchProvider` / `fetchProvider` and are NOT a hidden priority chain.
+   * Provider selection config. The `web` settings user layer overrides it at
+   * runtime; `$DSH_WEB_SEARCH_PROVIDER` / `$DSH_WEB_FETCH_PROVIDER` are
+   * equivalent to `searchProvider` / `fetchProvider` when no layer names one,
+   * and are NOT a hidden priority chain.
    */
   static Config: z<WebRuntimeConfig> = z.object({
     searchProvider: z.string(),
@@ -84,13 +100,26 @@ export class WebRuntime extends Service {
 
   private searchProviders = new Map<string, WebSearchProvider>()
   private fetchProviders = new Map<string, WebFetchProvider>()
-  private readonly searchProviderId: string | undefined
-  private readonly fetchProviderId: string | undefined
+  /** The live `web` section source; the composition entry until settings install. */
+  private section: () => WebRuntimeConfig = () => ({})
+  private readonly envSearchProvider: string | undefined
+  private readonly envFetchProvider: string | undefined
 
   constructor(ctx: Context, config: WebRuntimeConfig = {}) {
     super(ctx, 'web')
-    this.searchProviderId = config.searchProvider ?? process.env.DSH_WEB_SEARCH_PROVIDER
-    this.fetchProviderId = config.fetchProvider ?? process.env.DSH_WEB_FETCH_PROVIDER
+    this.section = () => config
+    this.envSearchProvider = config.searchProvider ?? process.env.DSH_WEB_SEARCH_PROVIDER
+    this.envFetchProvider = config.fetchProvider ?? process.env.DSH_WEB_FETCH_PROVIDER
+    ctx.inject(['settings'], (settingsCtx) => {
+      settingsCtx.settings.installSection(ctx, WEB_SETTINGS_NAMESPACE, WebRuntime.Config, config, {
+        setSource: (source) => {
+          this.section = source
+        },
+        // Selection is read per call from `section`; a committed change needs no
+        // re-registration and nothing to refresh.
+        onChange: () => {},
+      })
+    })
   }
 
   /**
@@ -138,9 +167,10 @@ export class WebRuntime extends Service {
    * @returns the provider's results, capped to `request.maxResults`.
    */
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+    const configuredId = this.configuredSearchProvider()
     const provider = resolveProvider({
       providers: this.searchProviders,
-      ...this.searchProviderId !== undefined ? { configuredId: this.searchProviderId } : {},
+      ...configuredId !== undefined ? { configuredId } : {},
     })
     const result = await provider.search(request, signal)
     return capSources(result, request.maxResults)
@@ -155,12 +185,43 @@ export class WebRuntime extends Service {
    * @returns the retrieval outcome; non-2xx responses resolve descriptively.
    */
   async fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult> {
+    const configuredId = this.configuredFetchProvider()
     const provider = resolveProvider({
       providers: this.fetchProviders,
-      ...this.fetchProviderId !== undefined ? { configuredId: this.fetchProviderId } : {},
+      ...configuredId !== undefined ? { configuredId } : {},
     })
     return provider.fetch(request, signal)
   }
+
+  /**
+   * Inventory the registered providers for configuration surfaces. Availability
+   * is each provider's cheap local check evaluated at call time.
+   * @returns the search and fetch registries as id-plus-availability rows.
+   */
+  @Remote
+  providers(): WebProviderInventory {
+    return {
+      search: summarise(this.searchProviders),
+      fetch: summarise(this.fetchProviders),
+    }
+  }
+
+  /** The search pin in force now: the live section, then the launch environment. */
+  private configuredSearchProvider(): string | undefined {
+    return this.section().searchProvider ?? this.envSearchProvider
+  }
+
+  /** The fetch pin in force now: the live section, then the launch environment. */
+  private configuredFetchProvider(): string | undefined {
+    return this.section().fetchProvider ?? this.envFetchProvider
+  }
+}
+
+/** Project one registry onto its Remote inventory rows. */
+function summarise<P extends { readonly id: string; available(): boolean }>(
+  providers: ReadonlyMap<string, P>,
+): readonly WebProviderSummary[] {
+  return [...providers.values()].map(provider => ({ id: provider.id, available: provider.available() }))
 }
 
 interface ResolvableProvider {

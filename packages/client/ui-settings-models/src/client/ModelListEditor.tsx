@@ -141,13 +141,20 @@ function capacitySpelling(value: number | undefined): string {
   return value === undefined ? '' : formatCapacity(value)
 }
 
-/** Adopt a candidate, keeping whatever capacities the provider disclosed. */
+/**
+ * Adopt a candidate, keeping whatever capacities and capabilities the provider
+ * disclosed. The adapter's own entry names them `input` and `reasoningEfforts`,
+ * which is what the row has to store for the endpoint's disclosure to survive
+ * into the next request rather than being re-refused as an undeclared model.
+ */
 function adopt(candidate: LlmDiscoveredModel): ModelDraft {
   return {
     id: candidate.id,
     ...candidate.name === undefined ? {} : { name: candidate.name },
     ...candidate.contextWindow === undefined ? {} : { contextWindow: candidate.contextWindow },
     ...candidate.maxTokens === undefined ? {} : { maxTokens: candidate.maxTokens },
+    ...candidate.inputModalities === undefined ? {} : { input: [...candidate.inputModalities] },
+    ...candidate.reasoningEfforts === undefined ? {} : { reasoningEfforts: { ...candidate.reasoningEfforts } },
   }
 }
 

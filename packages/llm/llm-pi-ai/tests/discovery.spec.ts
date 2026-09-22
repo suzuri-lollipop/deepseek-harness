@@ -301,6 +301,47 @@ describe('draft-provider model discovery', () => {
     await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'deepseek' })).resolves.not.toHaveLength(0)
   })
 
+  it('keeps the efforts and modalities a self-hosted route discloses', async () => {
+    const server = await listingServer({
+      body: JSON.stringify({
+        data: [
+          // vLLM answers its own extension with a flat effort list, in the
+          // endpoint's order rather than any escalation order.
+          {
+            id: 'acme-vision',
+            supported_reasoning_efforts: ['xhigh', 'medium', 'low'],
+            architecture: { input_modalities: ['text', 'image'] },
+          },
+          // A name pi-ai has no level for cannot be declared in settings, so
+          // the row keeps only the levels it can actually offer.
+          { id: 'acme-auto', supported_reasoning_efforts: ['auto', 'high'] },
+          // A repeated modality is one disclosure, not two.
+          { id: 'acme-dup', architecture: { input_modalities: ['image', 'text', 'image'] } },
+          // A disclosed value that is not a string states no modality.
+          { id: 'acme-junk', architecture: { input_modalities: [7, 'audio'] } },
+          // `true` is a capability flag, not a disclosure of what to send.
+          { id: 'acme-flag', reasoning: true },
+          { id: 'acme-silent' },
+        ],
+      }),
+    })
+    const ctx = await harness()
+
+    expect(await ctx.llm.discoverModels('llm-pi-ai', { baseURL: server.url })).toEqual([
+      {
+        id: 'acme-vision',
+        name: 'acme-vision',
+        inputModalities: ['text', 'image'],
+        reasoningEfforts: { xhigh: 'xhigh', medium: 'medium', low: 'low' },
+      },
+      { id: 'acme-auto', name: 'acme-auto', reasoningEfforts: { high: 'high' } },
+      { id: 'acme-dup', name: 'acme-dup', inputModalities: ['image', 'text'] },
+      { id: 'acme-junk', name: 'acme-junk' },
+      { id: 'acme-flag', name: 'acme-flag' },
+      { id: 'acme-silent', name: 'acme-silent' },
+    ])
+  })
+
   it('drops unusable rows rather than failing the whole listing', async () => {
     const server = await listingServer({
       body: JSON.stringify({
@@ -496,10 +537,22 @@ const RECORDED_LISTINGS = [
     file: 'openrouter-2026-09-02.json',
     api: 'openai-completions',
     models: [
-      { id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000 },
-      // The router's own aggregate route reports no completion cap.
-      { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000 },
-      { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek: DeepSeek V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000 },
+      {
+        id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000,
+        // `file` is a modality pi-ai has no spelling for, so it is not offered.
+        inputModalities: ['text', 'image'],
+        // The endpoint's `default_effort` is not adopted: the profile has no
+        // per-model default, only the route-level `reasoning` field.
+        reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
+      },
+      // The router's own aggregate route reports no completion cap, and its
+      // audio and video modalities are ones pi-ai cannot declare.
+      { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000, inputModalities: ['text', 'image'] },
+      {
+        id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek: DeepSeek V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000,
+        inputModalities: ['text'],
+        reasoningEfforts: { high: 'high', xhigh: 'xhigh' },
+      },
     ],
   },
   {

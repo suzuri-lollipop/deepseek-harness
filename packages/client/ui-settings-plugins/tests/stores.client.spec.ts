@@ -19,6 +19,9 @@ import {
   type SubagentModelSelectionSettings,
 } from '../src/client/subagent-model-selection-card-controller.ts'
 import { WebSearchCardController, type WebSearchSettings } from '../src/client/web-search-card-controller.ts'
+import {
+  WebSearchProviderCardController, type WebProviderSettings,
+} from '../src/client/web-search-provider-card-controller.ts'
 
 /** Make the stub behave like a Host that accepts every write. */
 function acceptWrites<T>(host: StubSettingsScope<T>): void {
@@ -1156,5 +1159,135 @@ describe('ConfigurablePluginsTabController', () => {
 
     expect(controller.inject().hooks.configurablePlugins.getSnapshot())
       .toEqual({ loaded: true, namespaces: [] })
+  })
+})
+
+describe('WebSearchProviderCardController', () => {
+  function providersApi(rows: { id: string; available: boolean }[], options: { error?: string } = {}) {
+    const providers = vi.fn(() => Promise.resolve({
+      ...(options.error === undefined
+        ? { ok: true as const, value: { search: rows, fetch: [] } }
+        : { ok: false as const, error: new RemoteError('gateway/internal', options.error, {}) }),
+    }))
+    return { ctx: ctxWith({ web: { providers } }), providers }
+  }
+
+  it('lists the Host providers with their availability once loaded', async () => {
+    const host = stubSettingsScope<WebProviderSettings>()
+    const inventory = providersApi([{ id: 'deepseek-official', available: true }, { id: 'brave', available: false }])
+    const controller = new WebSearchProviderCardController(host.scope, inventory.ctx)
+    const state = () => controller.inject().hooks.webSearchProviderCard.getSnapshot()
+    expect(state().catalogStatus).toBe('loading')
+
+    host.publish({ status: 'ready', writable: true, value: { searchProvider: 'deepseek-official' }, base: { searchProvider: 'deepseek-official' }, user: {} })
+
+    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
+    expect(state().providers).toEqual([
+      { id: 'deepseek-official', available: true },
+      { id: 'brave', available: false },
+    ])
+    expect(state().searchProvider).toEqual({ text: 'deepseek-official', overridden: false, invalid: false })
+  })
+
+  it('writes the staged selection on save and clears it back to the composition layer on reset', async () => {
+    const host = stubSettingsScope<WebProviderSettings>()
+    acceptWrites(host)
+    const inventory = providersApi([{ id: 'deepseek-official', available: true }, { id: 'brave', available: true }])
+    const controller = new WebSearchProviderCardController(host.scope, inventory.ctx)
+    host.publish({ status: 'ready', writable: true, value: { searchProvider: 'deepseek-official' }, base: { searchProvider: 'deepseek-official' }, user: {} })
+    const face = controller.inject()
+    await vi.waitFor(() => {
+      expect(controller.inject().hooks.webSearchProviderCard.getSnapshot().catalogStatus).toBe('ready')
+    })
+
+    face.edit('searchProvider', 'brave')
+    expect(host.set).not.toHaveBeenCalled()
+    face.save()
+    // `saving` settles only after the write's read-back; the accepted value
+    // equals the draft the moment the Host call lands, so dirty cannot tell
+    // the still-running save from a finished one.
+    await vi.waitFor(() => {
+      expect(controller.inject().hooks.webSearchProviderCard.getSnapshot())
+        .toMatchObject({ saving: false, failed: false, searchProvider: { text: 'brave', overridden: true } })
+    })
+
+    face.resetField('searchProvider')
+    face.save()
+    await vi.waitFor(() => { expect(host.unset).toHaveBeenCalledWith('searchProvider') })
+    const reset = controller.inject().hooks.webSearchProviderCard.getSnapshot()
+    expect(reset).toMatchObject({ dirty: false, searchProvider: { text: 'deepseek-official', overridden: false } })
+  })
+
+  it('treats choosing auto with no stored override as nothing to save', () => {
+    const host = stubSettingsScope<WebProviderSettings>()
+    acceptWrites(host)
+    const inventory = providersApi([{ id: 'deepseek-official', available: true }])
+    const controller = new WebSearchProviderCardController(host.scope, inventory.ctx)
+    host.publish({ status: 'ready', writable: true, value: { searchProvider: 'deepseek-official' }, base: { searchProvider: 'deepseek-official' }, user: {} })
+    const face = controller.inject()
+
+    face.resetField('searchProvider')
+    face.save()
+
+    expect(controller.inject().hooks.webSearchProviderCard.getSnapshot().dirty).toBe(false)
+    expect(host.unset).not.toHaveBeenCalled()
+  })
+
+  it('keeps a stored id the Host no longer registers visible and unwell', async () => {
+    const host = stubSettingsScope<WebProviderSettings>()
+    const inventory = providersApi([{ id: 'deepseek-official', available: true }])
+    const controller = new WebSearchProviderCardController(host.scope, inventory.ctx)
+    host.publish({
+      status: 'ready', writable: true,
+      value: { searchProvider: 'retired-provider' }, user: { searchProvider: 'retired-provider' },
+    })
+
+    await vi.waitFor(() => {
+      expect(controller.inject().hooks.webSearchProviderCard.getSnapshot().providers)
+        .toEqual([
+          { id: 'deepseek-official', available: true },
+          { id: 'retired-provider', available: false },
+        ])
+    })
+  })
+
+  it('reports an inventory the Host refused and recovers on retry', async () => {
+    const host = stubSettingsScope<WebProviderSettings>()
+    const inventory = providersApi([], { error: 'no web service' })
+    const controller = new WebSearchProviderCardController(host.scope, inventory.ctx)
+    const face = controller.inject()
+    const state = () => controller.inject().hooks.webSearchProviderCard.getSnapshot()
+
+    await vi.waitFor(() => { expect(state().catalogStatus).toBe('error') })
+
+    inventory.providers.mockImplementation(() => Promise.resolve({
+      ok: true as const, value: { search: [{ id: 'brave', available: true }], fetch: [] },
+    }))
+    face.retryProviders()
+
+    await vi.waitFor(() => { expect(state().catalogStatus).toBe('ready') })
+    expect(state().providers).toEqual([{ id: 'brave', available: true }])
+  })
+
+  it('drops an inventory answer that settles after a reconnect', async () => {
+    const host = stubSettingsScope<WebProviderSettings>()
+    const first = deferred<{
+      ok: true
+      value: { search: readonly { id: string; available: boolean }[]; fetch: [] }
+    }>()
+    const providers = vi.fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => Promise.resolve({
+        ok: true as const, value: { search: [{ id: 'brave', available: true }], fetch: [] },
+      }))
+    const controller = new WebSearchProviderCardController(host.scope, ctxWith({ web: { providers } }))
+    const state = () => controller.inject().hooks.webSearchProviderCard.getSnapshot()
+
+    controller.refresh()
+    await vi.waitFor(() => { expect(state().providers).toEqual([{ id: 'brave', available: true }]) })
+    first.resolve({ ok: true, value: { search: [{ id: 'stale-host', available: true }], fetch: [] } })
+
+    await Promise.resolve()
+    expect(state().providers).toEqual([{ id: 'brave', available: true }])
   })
 })

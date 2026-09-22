@@ -559,6 +559,36 @@ describe('endpoint interrogation', () => {
     ])
   })
 
+  it('carries a candidate\u2019s disclosed capabilities into the adopted row', async () => {
+    const discover = vi.fn(() => Promise.resolve(ok([
+      {
+        id: 'vision-reasoner',
+        contextWindow: 4096,
+        inputModalities: ['text', 'image'],
+        reasoningEfforts: { low: 'low', xhigh: 'xhigh' },
+      },
+      { id: 'plain', contextWindow: 2048 },
+    ])))
+    const { mutate } = await mountSection({ discover })
+    openEditor('openai')
+
+    fireEvent.click(screen.getByText(en.fetchModels))
+    await screen.findByText(en.fetchTitle)
+    fireEvent.click(screen.getByText(en.fetchAdopt))
+    fireEvent.click(screen.getByText(en.apply))
+    await waitFor(() => { expect(mutate).toHaveBeenCalled() })
+
+    // The endpoint's own disclosure survives into settings, so the next
+    // request is not refused for a capability the model already reported.
+    expect(firstMutate(mutate).ops[0]?.value).toEqual([
+      {
+        id: 'vision-reasoner', contextWindow: 4096,
+        input: ['text', 'image'], reasoningEfforts: { low: 'low', xhigh: 'xhigh' },
+      },
+      { id: 'plain', contextWindow: 2048 },
+    ])
+  })
+
   it('keeps the rows editable when the provider cannot be interrogated', async () => {
     const discover = vi.fn(() => Promise.resolve(
       fail('https://proxy.example/v1/models answered 401; check the API key', 'llm/model-discovery-rejected'),

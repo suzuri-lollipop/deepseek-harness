@@ -1443,6 +1443,16 @@
     },
     {
       "doc": "docs/subsystems/web.md",
+      "symbol": "WebProviderSummary",
+      "source": "packages/web/web/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/web.md",
+      "symbol": "WebProviderInventory",
+      "source": "packages/web/web/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/web.md",
       "symbol": "WebSearchSource",
       "source": "packages/web/web/src/types.ts"
     },

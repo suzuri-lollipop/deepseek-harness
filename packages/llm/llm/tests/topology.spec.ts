@@ -238,14 +238,23 @@ describe('model discovery registry', () => {
   it('normalizes what an interrogation returns without inventing capacities', async () => {
     const ctx = await setup()
     ctx.llm.registerModelDiscovery('llm-example', () => Promise.resolve([
-      { id: 'keep', name: 'Keep', contextWindow: 1024, maxTokens: 256 },
+      {
+        id: 'keep', name: 'Keep', contextWindow: 1024, maxTokens: 256,
+        inputModalities: ['text', 'image'], reasoningEfforts: { high: 'high' },
+      },
+      // An empty disclosure states nothing, so the row carries no answer.
+      { id: 'empty-disclosure', inputModalities: [], reasoningEfforts: {} },
       { id: '' },
       { id: 'keep' },
       { id: 'bare' },
     ] as never))
 
     expect(await ctx.llm.discoverModels('llm-example', { baseURL: 'https://gateway.example/v1' })).toEqual([
-      { id: 'keep', name: 'Keep', contextWindow: 1024, maxTokens: 256 },
+      {
+        id: 'keep', name: 'Keep', contextWindow: 1024, maxTokens: 256,
+        inputModalities: ['text', 'image'], reasoningEfforts: { high: 'high' },
+      },
+      { id: 'empty-disclosure' },
       { id: 'bare' },
     ])
   })
