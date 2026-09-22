@@ -211,6 +211,12 @@
     - id: locale
       name: '@deepseek-ai/dsh-client-locale'
 
+    # Language pack: adds Japanese to the catalog and registers one `ja`
+    # dictionary per shipped namespace. Removing this row leaves the interface
+    # in the shipped locales; nothing else depends on it.
+    - id: ui-locale-ja
+      name: '@deepseek-ai/dsh-client-ui-locale-ja'
+
     - id: ui-layout
       name: '@deepseek-ai/dsh-client-ui-layout'
 
