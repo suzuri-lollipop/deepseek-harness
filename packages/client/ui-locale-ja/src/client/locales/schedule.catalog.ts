@@ -1,3 +1,4 @@
+/** Japanese translations for the `schedule.catalog` namespace. */
 export const ja = {
   'trigger.one': 'リマインダー {count} 件',
   'trigger.other': 'リマインダー {count} 件',

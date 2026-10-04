@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarPdf` namespace. */
 export const ja = {
   'title': 'PDF',
   'pageImage': 'PDF 第 {page} ページ',

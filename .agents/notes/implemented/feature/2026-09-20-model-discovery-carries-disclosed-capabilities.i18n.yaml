@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-20-model-discovery-carries-disclosed-capabilities.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-20-model-discovery-carries-disclosed-capabilities.md
-2026-09-20-model-discovery-carries-disclosed-capabilities.md: 6c9cbc2f0d2ec3999a88aa87b054f3a86514dc8c
-2026-09-20-model-discovery-carries-disclosed-capabilities.zh.md: 3379f40ab38b918d919da2be8b22bdc432ee68cb
+/agent-note-model-discovery-carries-disclosed-capabilities:
+  en: f19741723d57e9b8
+  zh: 168d34d24e8afc50
+/agent-note-model-discovery-carries-disclosed-capabilities/problem:
+  en: 5ac6c737d0db0076
+  zh: d8fe5e739bf7506f
+/agent-note-model-discovery-carries-disclosed-capabilities/decision:
+  en: d6442cc7b80051c6
+  zh: 8a2c3e9e4b244e88
+/agent-note-model-discovery-carries-disclosed-capabilities/alternatives-considered:
+  en: c8c97ecd28f872e7
+  zh: 17e2cb85f8e70158
+/agent-note-model-discovery-carries-disclosed-capabilities/consequences:
+  en: 3fbefcf9f558cbd3
+  zh: c9f9bd8d5ed8c338

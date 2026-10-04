@@ -25,11 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在已加载 web 服务的组合中挂载本提供方；它以 `brave` 搜索提供方身份注册，因此当它是唯一可用的搜索后端时，`ctx.web.search()` 会自动解析到它——也可以用 `searchProvider: brave` 固定。
+在已加载 web 服务的组合中挂载本提供方；它以 `brave` 搜索提供方身份注册，因此当它是唯一可用的搜索后端时，`ctx.web.search()` 会自动解析到它——也可以用 `searchProvider: brave` 固定。同时挂载 `dsh-web-search-deepseek` 的部署保留一个显式 `searchProvider` 固定项；没有可用后端时，每次搜索都以 `WEB_PROVIDER_UNAVAILABLE` 失败。
 
 ### 何时选择
 
-当部署持有 Brave 订阅令牌（Data for Search 方案），并希望使用 Brave 索引、获得每条结果的 description 与发布日期时，选择此后端。一次搜索只是一次轻量 HTTP 请求，不同于 DeepSeek 路线中一次搜索消耗一次辅助模型轮次。当配置段既不声明字面密钥也不声明凭据解析器，或端点基址无法解析时，提供方不可用——每次搜索调用都会以结构化错误失败。
+当部署持有 Brave 订阅令牌（Data for Search 方案），并希望使用 Brave 索引、获得每条结果的 description 与发布日期时，选择此后端。一次搜索只是一次轻量 HTTP 请求，不同于 DeepSeek 路线中一次搜索消耗一次辅助模型轮次。当配置既不声明字面密钥也不声明凭据解析器，或端点基址无法解析时，提供方不可用——每次搜索调用都会以结构化错误失败。
 
 ### 最小配置
 
@@ -53,7 +53,7 @@ kind: "package-reference"
 | `country` | （未设置） | 以 Brave `country` 发送的 ISO 3166-1 alpha-2 国家码（例如 `US`） |
 | `searchLang` | （未设置） | 以 Brave `search_lang` 发送的两字母语言码（例如 `en`） |
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-search-brave)是每个受支持字段及其 JSDoc 的穷尽式真源。上述配置项是本提供方 Settings 段的底层；用户层覆盖会作用于下一次搜索，因为提供方按每次调用投影该段，而不是在注册时捕获。
+生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-search-brave)是每个受支持字段及其 JSDoc 的穷尽式真源。每个字段都是 volatile：Plugins 页面中该条目的 Plugin configuration 表单写入用户编辑，而每次搜索都读取实时配置，因此保存的密钥或数量会在下一次搜索生效，无需重启。
 
 ### 搜索返回什么
 
@@ -78,14 +78,14 @@ kind: "package-reference"
 本提供方是 Brave REST 操作之上的薄适配层，带三条刻意规则：
 
 - **查询参数而非请求体。** Brave 从 URL 读取 `q`、`count`、`country` 与 `search_lang`，并通过 `X-Subscription-Token` 头鉴权；请求保持为普通 GET。
-- **每次搜索一个凭据 seam。** 插件在每次调用时投影其 Settings 段，因此在凭据平面中存入或轮换的令牌无需重新注册即可作用于下一次搜索，且密钥不会随配置响应外流（`role('secret')`）。
+- **每次搜索一个凭据 seam。** 插件在每次调用时重读其 volatile 配置，因此在凭据平面中存入或轮换的令牌无需重新注册即可作用于下一次搜索，且密钥不会随配置响应外流（`role('secret')`）。
 - **不编造答案。** Brave 不返回生成答案，因此省略 `content`，而不是伪造模型可能信任的提供方文本。
 
 ### 源码地图
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 插件入口：配置 schema、Settings 段、环境回退、提供方注册 |
+| [`src/index.ts`](src/index.ts) | 插件入口：volatile 配置 schema、环境回退、提供方注册 |
 | [`src/provider.ts`](src/provider.ts) | `BraveSearchProvider`：凭据解析、请求派发、取消分类、结果映射 |
 | [`src/types.ts`](src/types.ts) | Brave 线格式类型：`BraveSearchResponse`、`BraveResult`、`BraveError` |
 | — | 不发布运行时 invariant 伴随件；本包除所属 seam 上已强制的约定外，不暴露独立事件序列或可变数据关系。 |

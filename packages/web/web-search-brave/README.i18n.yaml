@@ -1,6 +1,61 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/web/web-search-brave/README.md
-README.md: 53c93bf625d97a174d4867bf8760248882bcbe9a
-README.zh.md: 62685538d8ae5bb29b88d34ffdf146ea1d2b420a
+/:
+  en: f5c970f357276d68
+  zh: 9ad512e6af1123dd
+/deepseek-ai-dsh-web-search-brave:
+  en: 23b3b489226ea646
+  zh: d406f4628ddf7e69
+/deepseek-ai-dsh-web-search-brave/summary:
+  en: 2eceacd62d8f2b2a
+  zh: 070b9aedb993b82b
+/deepseek-ai-dsh-web-search-brave/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-web-search-brave/use-this-package:
+  en: 840ed81e54707412
+  zh: bebe39229448fabd
+/deepseek-ai-dsh-web-search-brave/use-this-package/when-to-choose-it:
+  en: 5021a8d3ac647686
+  zh: 0244856077619541
+/deepseek-ai-dsh-web-search-brave/use-this-package/minimal-configuration:
+  en: 9de39bc72bb79c0d
+  zh: 822262160460c997
+/deepseek-ai-dsh-web-search-brave/use-this-package/what-a-search-returns:
+  en: 68874e8acc1244cd
+  zh: fbe3485dcb3e9c6a
+/deepseek-ai-dsh-web-search-brave/use-this-package/failures-and-recovery:
+  en: 96b5ecbd1f021a6b
+  zh: 616a768e60fb3f86
+/deepseek-ai-dsh-web-search-brave/understand-the-implementation:
+  en: 9842c69ad3636bb3
+  zh: 3ea6a938ae6a3b4c
+/deepseek-ai-dsh-web-search-brave/understand-the-implementation/design-philosophy:
+  en: b571aa4713121d5e
+  zh: 03c0050477318a50
+/deepseek-ai-dsh-web-search-brave/understand-the-implementation/source-map:
+  en: 949bb69faaee292a
+  zh: a07c6a0599767b71
+/deepseek-ai-dsh-web-search-brave/understand-the-implementation/request-and-mapping-flow:
+  en: f91619054b42d0ef
+  zh: 4bf13e20bb81d264
+/deepseek-ai-dsh-web-search-brave/further-exploration:
+  en: 9cb501fbe598bd6d
+  zh: 9e7c4c8e0a683ea5
+/deepseek-ai-dsh-web-search-brave/model-experience:
+  en: 19aef29063cc822f
+  zh: 0c9e1b8cd03418e7
+/deepseek-ai-dsh-web-search-brave/model-experience/kv-cache-effect:
+  en: 40294c1c31b74824
+  zh: 53290ba6dc7becf3
+/deepseek-ai-dsh-web-search-brave/known-limitations-and-deferred-work:
+  en: 16f1f5434de8d30a
+  zh: 62708f6ba55bea81
+/deepseek-ai-dsh-web-search-brave/known-limitations-and-deferred-work/dev-note:
+  en: 7f775cc79dbce94b
+  zh: 5fca8e3a20f3ff24
+/deepseek-ai-dsh-web-search-brave/known-limitations-and-deferred-work/dev-note/open-whether-to-expose-detail-diagnostics-as-a-typed-failure-field:
+  en: 4d116d8eb31940d8
+  zh: 72e6af23b01f637f

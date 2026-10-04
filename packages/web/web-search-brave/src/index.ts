@@ -1,15 +1,14 @@
 /**
  * Register a Brave-backed provider in `ctx.web`. It calls the Brave Search API's Data for
  * Search operation with an `X-Subscription-Token` credential. The endpoint, model of use, and
- * credential reference live in a Settings section, so a change saved on the configuration page
+ * credential reference are volatile plugin config, so a change saved on the configuration page
  * reaches the next search without a restart.
  * @module @deepseek-ai/dsh-web-search-brave
  */
 
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import type {} from '@deepseek-ai/dsh-settings'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import type {} from '@deepseek-ai/dsh-web'
 import {
@@ -48,29 +47,29 @@ const DEFAULT_API_KEY_ENV = 'BRAVE_API_KEY'
 /** Plugin config (all optional — `apply` fills env-var and constant defaults). */
 export interface Config {
   /** Literal Brave subscription token; prefer {@link apiKeyEnv} so no secret enters configuration files. */
-  apiKey?: string
+  apiKey: Volatile<string | undefined>
   /** Credential reference resolved for each search; defaults to `BRAVE_API_KEY`. */
-  apiKeyEnv?: string
+  apiKeyEnv: Volatile<string>
   /** Endpoint base; `/res/v1/web/search` is appended. Defaults to the public API. */
-  baseURL?: string
+  baseURL: Volatile<string | undefined>
   /** Result count requested when a search carries no `maxResults`; must be 1 to 20. */
-  count?: number
+  count: Volatile<number | undefined>
   /** ISO 3166-1 alpha-2 country code sent as Brave's `country`. Omitted = Brave's default. */
-  country?: string
+  country: Volatile<string | undefined>
   /** Two-letter language code sent as Brave's `search_lang`. Omitted = Brave's default. */
-  searchLang?: string
+  searchLang: Volatile<string | undefined>
 }
 
-export const Config: z<Config> = z.object({
-  apiKey: z.string().role('secret'),
-  apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_API_KEY_ENV),
+export const Config = z.object({
+  apiKey: z.string().role('secret').volatile(),
+  apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_API_KEY_ENV).volatile(),
   // Declared here rather than only at the use site: a configuration surface
   // renders the resolved section, so a default the schema does not carry reads
   // there as no value at all.
-  baseURL: z.string(),
-  count: z.number().step(1).min(1).max(BRAVE_MAX_COUNT),
-  country: z.string().pattern(BRAVE_COUNTRY_PATTERN),
-  searchLang: z.string().pattern(/^[a-z]{2}$/),
+  baseURL: z.string().volatile(),
+  count: z.number().step(1).min(1).max(BRAVE_MAX_COUNT).volatile(),
+  country: z.string().pattern(BRAVE_COUNTRY_PATTERN).volatile(),
+  searchLang: z.string().pattern(/^[a-z]{2}$/).volatile(),
 })
 
 /**
@@ -78,9 +77,6 @@ export const Config: z<Config> = z.object({
  * `$DEEPSEEK_BASE_URL` and selected protocol.
  */
 const SEARCH_BASE_URL_ENV = 'BRAVE_SEARCH_BASE_URL'
-
-/** Settings namespace carrying this provider's endpoint, result bounds, and key reference. */
-export const WEB_SEARCH_BRAVE_SETTINGS_NAMESPACE = 'web-search-brave'
 
 /**
  * Project one resolved section into the options the provider serves its next
@@ -94,8 +90,10 @@ export const WEB_SEARCH_BRAVE_SETTINGS_NAMESPACE = 'web-search-brave'
 // owns its own reference default and endpoint env name, and hoisting the shared
 // lines would move them out of the package that declares those values.
 /* jscpd:ignore-start */
-function resolveOptions(ctx: Context, config: Config): BraveSearchProviderOptions {
-  const apiKeyEnv = credentialRef(config.apiKeyEnv ?? DEFAULT_API_KEY_ENV)
+function resolveOptions(
+  ctx: Context, config: { [K in keyof Config]: ReturnType<Config[K]['get']> },
+): BraveSearchProviderOptions {
+  const apiKeyEnv = credentialRef(config.apiKeyEnv)
   const literalApiKey = config.apiKey !== undefined && config.apiKey.length > 0
     ? config.apiKey
     : undefined
@@ -121,16 +119,14 @@ function resolveOptions(ctx: Context, config: Config): BraveSearchProviderOption
 
 /** Register the Brave search provider with `ctx.web`. */
 export function apply(ctx: Context, config: Config): void {
-  let current: () => Config = () => config
-  ctx.inject(['settings'], (settingsCtx) => {
-    settingsCtx.settings.installSection(ctx, WEB_SEARCH_BRAVE_SETTINGS_NAMESPACE, Config, config, {
-      setSource: (source) => {
-        current = source
-      },
-      // The registration carries no resolved value: the provider projects the
-      // section per search, so a committed change needs no re-registration.
-      onChange: () => {},
-    })
-  })
-  ctx.web.registerSearchProvider(new BraveSearchProvider(() => resolveOptions(ctx, current())))
+  // The provider projects the live config per search, so a committed change
+  // needs no re-registration.
+  ctx.web.registerSearchProvider(new BraveSearchProvider(() => resolveOptions(ctx, {
+    apiKey: config.apiKey.get(),
+    apiKeyEnv: config.apiKeyEnv.get(),
+    baseURL: config.baseURL.get(),
+    count: config.count.get(),
+    country: config.country.get(),
+    searchLang: config.searchLang.get(),
+  })))
 }

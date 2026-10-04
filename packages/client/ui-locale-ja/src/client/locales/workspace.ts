@@ -1,3 +1,4 @@
+/** Japanese translations for the `workspace` namespace. */
 export const ja = {
   'group.ungrouped': 'グループなし',
   'session.new': '新規 Session',

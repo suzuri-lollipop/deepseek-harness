@@ -1,3 +1,4 @@
+/** Japanese translations for the `question` namespace. */
 export const ja = {
   'error.incomplete': '先にこの質問に回答してください。',
   'error.unanswered': 'オプションを選択するか、カスタムの回答を入力してください。',

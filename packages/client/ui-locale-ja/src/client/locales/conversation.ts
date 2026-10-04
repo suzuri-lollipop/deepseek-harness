@@ -1,3 +1,4 @@
+/** Japanese translations for the `conversation` namespace. */
 export const ja = {
   'hint.plan': 'タスクを記述すると Plan が生成されます',
   'hint.goal': '長時間タスクの Goal を記述してください',

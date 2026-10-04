@@ -1,3 +1,4 @@
+/** Japanese translations for the `common` namespace. */
 export const ja = {
   'ok': 'OK',
   'cancel': 'キャンセル',

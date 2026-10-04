@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarRight` namespace. */
 export const ja = {
   'chrome.expand': 'サイドバーを開く',
   'chrome.expandAria': '右サイドバーを開く',

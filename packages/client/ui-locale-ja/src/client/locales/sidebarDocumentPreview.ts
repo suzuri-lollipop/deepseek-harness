@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarDocumentPreview` namespace. */
 export const ja = {
   'loading': '読み込み中…',
   'loadMore': 'さらに読み込む',

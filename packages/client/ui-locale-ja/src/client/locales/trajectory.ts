@@ -1,3 +1,4 @@
+/** Japanese translations for the `trajectory` namespace. */
 export const ja = {
   'view.trajectory': 'Trajectory',
   'toolbar.aria': 'Trajectory ツールバー',

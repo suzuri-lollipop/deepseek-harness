@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarImage` namespace. */
 export const ja = {
   'title': '画像',
   'preview': '画像プレビュー: {name}',

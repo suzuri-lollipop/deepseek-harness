@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings.archivedSessions` namespace. */
 export const ja = {
   'nav': 'アーカイブ済み Session',
   'search': 'アーカイブ済み Session を検索',

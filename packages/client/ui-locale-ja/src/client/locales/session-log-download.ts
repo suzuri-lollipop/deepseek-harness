@@ -1,3 +1,4 @@
+/** Japanese translations for the `session-log-download` namespace. */
 export const ja = {
   'header.more': 'その他の操作',
   'menu.download': 'Session ログをダウンロード',

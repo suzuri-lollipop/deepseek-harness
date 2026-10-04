@@ -1,3 +1,4 @@
+/** Japanese translations for the `job` namespace. */
 export const ja = {
   'count.live.one': '{count} 件のバックグラウンドジョブが実行中',
   'count.live.other': '{count} 件のバックグラウンドジョブが実行中',

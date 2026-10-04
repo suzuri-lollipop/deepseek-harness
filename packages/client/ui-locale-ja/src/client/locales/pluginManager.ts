@@ -1,3 +1,4 @@
+/** Japanese translations for the `pluginManager` namespace. */
 export const ja = {
   panel: 'Plugin',
   title: 'Plugin',

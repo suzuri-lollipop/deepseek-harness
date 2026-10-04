@@ -1,3 +1,4 @@
+/** Japanese translations for the `permission.access` namespace. */
 export const ja = {
   'mode': 'アクセスモード、現在：{name}',
   'close': '閉じる',

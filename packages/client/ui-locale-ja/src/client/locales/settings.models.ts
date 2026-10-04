@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings.models` namespace. */
 export const ja = {
   nav: 'Models',
   title: 'Models',

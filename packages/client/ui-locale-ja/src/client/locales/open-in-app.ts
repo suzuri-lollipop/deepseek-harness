@@ -1,3 +1,4 @@
+/** Japanese translations for the `open-in-app` namespace. */
 export const ja = {
   'open.title': 'Workspace を {app} で開く',
   'open.tooltip': 'ローカルで開く',

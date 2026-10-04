@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarOffice` namespace. */
 export const ja = {
   'title': 'Office ドキュメント',
   'loading': '読み込み中…',

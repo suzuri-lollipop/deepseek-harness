@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings.permission` namespace. */
 export const ja = {
   'title': '権限',
   'description': '新しい Session のデフォルト権限モードを選択',

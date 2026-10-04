@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarBrowser` namespace. */
 export const ja = {
   'type.label': 'ブラウザ',
   'guide.title': 'ブラウザ',

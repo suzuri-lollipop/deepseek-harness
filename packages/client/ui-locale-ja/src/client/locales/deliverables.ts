@@ -1,3 +1,4 @@
+/** Japanese translations for the `deliverables` namespace. */
 export const ja = {
   'presented.nativeUnavailable': 'このファイルには利用可能な Host パスがありません。サイドバーでプレビューしてください。',
   'presented.revealError': 'ファイルマネージャーに表示できませんでした。再試行してください。',

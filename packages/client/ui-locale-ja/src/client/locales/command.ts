@@ -1,3 +1,4 @@
+/** Japanese translations for the `command` namespace. */
 export const ja = {
   'section.add': '追加',
   'section.commands': 'コマンド',

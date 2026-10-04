@@ -1,3 +1,4 @@
+/** Japanese translations for the `plan` namespace. */
 export const ja = {
   'chip.label': 'Plan',
   'preview.title': 'Plan',

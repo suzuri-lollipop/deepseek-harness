@@ -24,7 +24,6 @@ const DICTIONARIES: readonly [namespace: string, key: string][] = [
   ['settings.permission', 'title'],
   ['permission.access', 'mode'],
   ['settings.archivedSessions', 'nav'],
-  ['settings.webSearchBrave', 'title'],
   ['pluginManager', 'panel'],
   ['session-log-download', 'header.more'],
   ['model', 'command.label'],

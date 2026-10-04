@@ -1,3 +1,4 @@
+/** Japanese translations for the `approval` namespace. */
 export const ja = {
   'waiting': '承認待ち',
   'detail.aria': '承認の詳細',

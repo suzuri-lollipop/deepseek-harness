@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarFiles` namespace. */
 export const ja = {
   'type.label': 'ファイル',
   'guide.title': 'Workspace のファイル',

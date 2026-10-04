@@ -1,3 +1,4 @@
+/** Japanese translations for the `subagent` namespace. */
 export const ja = {
   'diagnostic.corrupt': 'Session レコードが破損しています',
   'diagnostic.unsupported': 'Subagent レコードのバージョンに対応していません',

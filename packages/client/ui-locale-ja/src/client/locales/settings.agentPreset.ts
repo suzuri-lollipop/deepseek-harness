@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings.agentPreset` namespace. */
 export const ja = {
   'error': 'Agent プリセットを読み込めませんでした。',
   'userTrust': 'カスタム',

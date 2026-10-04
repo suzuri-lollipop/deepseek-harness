@@ -1,3 +1,4 @@
+/** Japanese translations for the `agent-team` namespace. */
 export const ja = {
   'trigger': 'Agent Team',
   'refresh': 'Team を更新',

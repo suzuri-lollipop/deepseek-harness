@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings.plugins` namespace. */
 export const ja = {
   nav: '組み込み Plugin',
   title: '組み込み Plugin',

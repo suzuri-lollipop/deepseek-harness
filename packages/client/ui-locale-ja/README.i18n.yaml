@@ -1,6 +1,46 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-locale-ja/README.md
-README.md: d2cc8ba0938e2576e305b2975901fee58e621285
-README.zh.md: 7f5b7ea000f58bf9e5332550c12aca218d3170ef
+/:
+  en: b4c0d2a284ae4ada
+  zh: ec023cec3d46aee3
+/deepseek-ai-dsh-client-ui-locale-ja:
+  en: 0fa94ebd626a29d9
+  zh: b64e5e103b35f308
+/deepseek-ai-dsh-client-ui-locale-ja/summary:
+  en: 17c96b3f0b3a890c
+  zh: 89f733bb94a49f78
+/deepseek-ai-dsh-client-ui-locale-ja/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-client-ui-locale-ja/use-this-package:
+  en: f2791fc925d0d455
+  zh: 28ff1b156c22f15a
+/deepseek-ai-dsh-client-ui-locale-ja/understand-the-implementation:
+  en: d3b391a61a614ea4
+  zh: fa579776e177f30b
+/deepseek-ai-dsh-client-ui-locale-ja/understand-the-implementation/design-philosophy:
+  en: 5653cc6488dd77ea
+  zh: 92c89f49a7352a57
+/deepseek-ai-dsh-client-ui-locale-ja/understand-the-implementation/source-map:
+  en: b1f2bacf48a3e9d5
+  zh: baabc6d806aaad38
+/deepseek-ai-dsh-client-ui-locale-ja/further-exploration:
+  en: e40c3773a62a6336
+  zh: c7ca99378a50112b
+/deepseek-ai-dsh-client-ui-locale-ja/model-experience:
+  en: b572d72415751636
+  zh: 7931f58ffa849e74
+/deepseek-ai-dsh-client-ui-locale-ja/model-experience/kv-cache-effect:
+  en: 7fb2aeb8da52a3a8
+  zh: ddc284443edd51f3
+/deepseek-ai-dsh-client-ui-locale-ja/known-limitations-and-deferred-work:
+  en: ddccc133a6e3eb52
+  zh: 21e06c0eb0d7c462
+/deepseek-ai-dsh-client-ui-locale-ja/known-limitations-and-deferred-work/dev-note:
+  en: 7f775cc79dbce94b
+  zh: 5fca8e3a20f3ff24
+/deepseek-ai-dsh-client-ui-locale-ja/known-limitations-and-deferred-work/dev-note/future-gate-dictionary-key-parity:
+  en: 509d0debeb69d974
+  zh: 63942ca1e8c94a31

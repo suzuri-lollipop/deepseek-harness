@@ -35,7 +35,6 @@ import { ja as settingsPluginInventoryJa } from './locales/settings.pluginInvent
 import { ja as settingsPluginsJa } from './locales/settings.plugins.ts'
 import { ja as settingsThemeJa } from './locales/settings.theme.ts'
 import { ja as settingsJa } from './locales/settings.ts'
-import { ja as settingsWebSearchBraveJa } from './locales/settings.webSearchBrave.ts'
 import { ja as sidebarJa } from './locales/sidebar.ts'
 import { ja as sidebarBrowserJa } from './locales/sidebarBrowser.ts'
 import { ja as sidebarCodePreviewJa } from './locales/sidebarCodePreview.ts'
@@ -69,7 +68,6 @@ const DICTIONARIES: readonly [namespace: string, dict: Record<string, string>][]
   ['settings.permission', settingsPermissionJa],
   ['permission.access', permissionAccessJa],
   ['settings.archivedSessions', settingsArchivedSessionsJa],
-  ['settings.webSearchBrave', settingsWebSearchBraveJa],
   ['pluginManager', pluginManagerJa],
   ['session-log-download', sessionLogDownloadJa],
   ['model', modelJa],

@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings.pluginInventory` namespace. */
 export const ja = {
   tab: 'Plugin 一覧',
   loading: 'Plugin を読み込み中…',

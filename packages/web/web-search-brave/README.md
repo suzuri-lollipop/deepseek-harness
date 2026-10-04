@@ -25,11 +25,11 @@ With `dsh-web-search-brave`, the harness searches the web through the Brave Sear
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the provider in a composition that already loads the web service; it registers as the `brave` search provider, so `ctx.web.search()` resolves it automatically when it is the only usable search backend — or pin it with `searchProvider: brave`. The shipped Web bundle already mounts this row over a `deepseek-official` pin, so choosing `brave` on the Plugins page's Web search routing card — or writing the pin in composition — moves each following search here.
+Mount the provider in a composition that already loads the web service; it registers as the `brave` search provider, so `ctx.web.search()` resolves it automatically when it is the only usable search backend — or pin it with `searchProvider: brave`. A deployment that also mounts `dsh-web-search-deepseek` keeps one explicit `searchProvider` pin; with no usable backend, each search fails as `WEB_PROVIDER_UNAVAILABLE`.
 
 ### When to choose it
 
-Choose this backend when a deployment holds a Brave subscription token (Data for Search plan) and wants Brave's index with per-result descriptions and publication dates. One search is one lightweight HTTP request, unlike the DeepSeek route where a search costs an auxiliary model turn. The provider is unavailable — and every search call fails with a structured error — when the section declares neither a literal key nor a credential resolver, or the endpoint base does not parse.
+Choose this backend when a deployment holds a Brave subscription token (Data for Search plan) and wants Brave's index with per-result descriptions and publication dates. One search is one lightweight HTTP request, unlike the DeepSeek route where a search costs an auxiliary model turn. The provider is unavailable — and every search call fails with a structured error — when the config declares neither a literal key nor a credential resolver, or the endpoint base does not parse.
 
 ### Minimal configuration
 
@@ -53,7 +53,7 @@ Load the web service and the provider; the token falls back to `$BRAVE_API_KEY` 
 | `country` | (unset) | ISO 3166-1 alpha-2 country code sent as Brave's `country` (for example `US`) |
 | `searchLang` | (unset) | Two-letter language code sent as Brave's `search_lang` (for example `en`) |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-search-brave) is the exhaustive source for every accepted field and its JSDoc. The entry above is the base layer of the provider's Settings section; a user layer over it reaches the next search, because the provider projects the section per call rather than capturing it at registration.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-search-brave) is the exhaustive source for every accepted field and its JSDoc. Every field is volatile: the Plugins page's Plugin configuration form for this entry writes user edits, and each search reads the live config, so a saved key or count applies to the next search without a restart.
 
 ### What a search returns
 
@@ -78,14 +78,14 @@ This section explains the design decisions behind the provider; the observable b
 The provider is a thin adapter over Brave's REST operation with three deliberate rules:
 
 - **Query parameters, not a body.** Brave reads `q`, `count`, `country`, and `search_lang` from the URL and authenticates through the `X-Subscription-Token` header; the request stays a plain GET.
-- **One credential seam per search.** The plugin projects its Settings section at each call, so a token stored or rotated through the credentials plane reaches the next search without re-registration, and the key never rides configuration responses (`role('secret')`).
+- **One credential seam per search.** The plugin re-reads its volatile config at each call, so a token stored or rotated through the credentials plane reaches the next search without re-registration, and the key never rides configuration responses (`role('secret')`).
 - **No invented answers.** Brave returns no generated answer, so `content` is omitted rather than fabricating provider prose the model might trust.
 
 ### Source map
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: config schema, Settings section, environment fallback, provider registration |
+| [`src/index.ts`](src/index.ts) | Plugin entry: volatile config schema, environment fallback, provider registration |
 | [`src/provider.ts`](src/provider.ts) | The `BraveSearchProvider`: credential resolution, request dispatch, abort classification, result mapping |
 | [`src/types.ts`](src/types.ts) | Brave wire types: `BraveSearchResponse`, `BraveResult`, `BraveError` |
 | — | No runtime invariant companion is published; this package exposes no independent event sequence or mutable data relation beyond contracts enforced at its owning seam. |

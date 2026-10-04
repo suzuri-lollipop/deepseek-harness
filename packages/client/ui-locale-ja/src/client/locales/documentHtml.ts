@@ -1,3 +1,4 @@
+/** Japanese translations for the `documentHtml` namespace. */
 export const ja = {
   'title': 'HTML',
   'frame': 'HTML ドキュメントのプレビュー',

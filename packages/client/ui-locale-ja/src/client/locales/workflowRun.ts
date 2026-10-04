@@ -1,3 +1,4 @@
+/** Japanese translations for the `workflowRun` namespace. */
 export const ja = {
   'run.title': '{name}',
   'run.members.one': 'メンバー {count} 名',

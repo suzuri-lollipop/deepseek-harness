@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings` namespace. */
 export const ja = {
   'trigger': '設定',
   'desktop.update.available': 'アップデート',

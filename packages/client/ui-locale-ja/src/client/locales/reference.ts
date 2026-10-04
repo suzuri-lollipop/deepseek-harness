@@ -1,3 +1,4 @@
+/** Japanese translations for the `reference` namespace. */
 export const ja = {
   'section.files': 'ファイルとフォルダ',
   'section.subagents': 'Subagent',

@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-brave-web-search-provider.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-15-brave-web-search-provider.md
-2026-09-15-brave-web-search-provider.md: 1ca9678913e0678c3644c82613feff216e0f2a2f
-2026-09-15-brave-web-search-provider.zh.md: e40759815269307d3003c2a4d9f8422475de4c81
+/agent-note-brave-search-api-provider-for-the-web-seam:
+  en: c4462f4ea4aedd42
+  zh: 17bbb08a177bbcb3
+/agent-note-brave-search-api-provider-for-the-web-seam/problem:
+  en: eb4d83b16b8b0f12
+  zh: 05477c7ad419bfa3
+/agent-note-brave-search-api-provider-for-the-web-seam/decision:
+  en: 166726b66bb84452
+  zh: 570148b051b72e27
+/agent-note-brave-search-api-provider-for-the-web-seam/alternatives-considered:
+  en: 601be8a3722ca0c6
+  zh: 2d8dfde0d6bb20e2
+/agent-note-brave-search-api-provider-for-the-web-seam/related-records:
+  en: 32b747e1c78c171a
+  zh: 5e52682eb8a620c0
+/agent-note-brave-search-api-provider-for-the-web-seam/consequences:
+  en: 25e2af8faefde963
+  zh: 3dba5e9a871289cd

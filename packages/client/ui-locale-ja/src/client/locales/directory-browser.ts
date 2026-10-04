@@ -1,3 +1,4 @@
+/** Japanese translations for the `directory-browser` namespace. */
 export const ja = {
   'browser.title': 'Workspace ディレクトリを選択',
   'browser.home': 'ホーム',

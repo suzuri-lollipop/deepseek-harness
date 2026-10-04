@@ -1,3 +1,4 @@
+/** Japanese translations for the `skill` namespace. */
 export const ja = {
   'row.title': 'Skill',
   'row.running': 'Skill を読み込み中…',

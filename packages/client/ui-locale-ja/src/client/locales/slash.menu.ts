@@ -1,3 +1,4 @@
+/** Japanese translations for the `slash.menu` namespace. */
 export const ja = {
   'command': 'コマンド',
   'skill': 'Skill',

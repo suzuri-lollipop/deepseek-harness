@@ -1,3 +1,4 @@
+/** Japanese translations for the `cordis` namespace. */
 export const ja = {
   'row.defineTitle': 'Cordis Plugin を登録',
   'row.runTitle': 'Cordis Plugin を実行',

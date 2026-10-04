@@ -1,3 +1,4 @@
+/** Japanese translations for the `settings.theme` namespace. */
 export const ja = {
   'appearance.title': '外観',
   'appearance.light': 'ライト',

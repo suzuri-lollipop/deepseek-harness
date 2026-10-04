@@ -1,3 +1,4 @@
+/** Japanese translations for the `sidebarTerminal` namespace. */
 export const ja = {
   'recoveryFailed': 'ターミナルの復元に失敗しました：{message}',
   'retryRecovery': 'ターミナルの復元を再試行',

@@ -1,3 +1,4 @@
+/** Japanese translations for the `chat` namespace. */
 export const ja = {
   'view.chat': 'Chat',
   'number.groupSeparator': ',',

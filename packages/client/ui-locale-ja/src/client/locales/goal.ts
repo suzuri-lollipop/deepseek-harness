@@ -1,3 +1,4 @@
+/** Japanese translations for the `goal` namespace. */
 export const ja = {
   'phase.active': '進行中の Goal',
   'phase.active.disarmed': '未稼働の Goal',

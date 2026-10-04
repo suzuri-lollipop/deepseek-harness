@@ -1,3 +1,4 @@
+/** Japanese translations for the `model` namespace. */
 export const ja = {
   'command.label': 'Model',
   'command.description': 'この Session で使用する Model を選択します',

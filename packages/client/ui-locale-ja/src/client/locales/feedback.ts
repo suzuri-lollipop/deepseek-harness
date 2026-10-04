@@ -1,3 +1,4 @@
+/** Japanese translations for the `feedback` namespace. */
 export const ja = {
   'action.like': '良い回答',
   'action.likeActive': '評価を解除',

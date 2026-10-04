@@ -10,6 +10,7 @@ import WebRuntime from '@deepseek-ai/dsh-web'
 import { BraveSearchProvider, BRAVE_PROVIDER_ID } from '@deepseek-ai/dsh-web-search-brave'
 import * as bravePlugin from '@deepseek-ai/dsh-web-search-brave'
 import { mapBraveResponse, mapBraveResult } from '../src/provider.ts'
+import { braveConfig } from './config-fixture.ts'
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
 import type { BraveSearchProviderOptions } from '@deepseek-ai/dsh-web-search-brave'
@@ -311,7 +312,7 @@ describe('BraveSearchProvider credentials', () => {
     try {
       await ctx.plugin(WebRuntime, { searchProvider: BRAVE_PROVIDER_ID })
       await ctx.plugin(LocalCredentialProvider, { path: join(dir, '.credentials.yaml'), watch: false })
-      bravePlugin.apply(ctx, { baseURL: 'https://api.brave.test' })
+      bravePlugin.apply(ctx, braveConfig({ baseURL: 'https://api.brave.test' }))
 
       await expect(ctx.web.search({ query: 'missing' }))
         .rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_CREDENTIAL_MISSING' }))
@@ -338,7 +339,7 @@ describe('BraveSearchProvider credentials', () => {
     const ctx = new Context()
     try {
       await ctx.plugin(WebRuntime, { searchProvider: BRAVE_PROVIDER_ID })
-      bravePlugin.apply(ctx, {})
+      bravePlugin.apply(ctx, braveConfig())
       let caught: unknown
       try {
         await ctx.web.search({ query: 'q' })
