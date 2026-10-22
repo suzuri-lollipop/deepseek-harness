@@ -22,6 +22,7 @@ import { apply as nodeApply } from '../src/index.ts'
 import { OpenInAppAction } from '../src/client/OpenInAppAction.tsx'
 import { OpenPathAction } from '../src/client/OpenPathAction.tsx'
 import { OpenPathEmptyAction } from '../src/client/OpenPathEmptyAction.tsx'
+import { DownloadFileAction } from '../src/client/DownloadFileAction.tsx'
 import { en, NS, zh } from '../src/client/locales.ts'
 
 afterEach(() => {
@@ -167,14 +168,19 @@ describe('open-in-app browser half', () => {
     } finally { await fiber.dispose() }
   })
 
-  it('registers both document-preview path controls behind one desktop answer, and fiber teardown removes them', async () => {
+  it('registers the save control and both document-preview path controls behind one desktop answer, and fiber teardown removes them', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ apps: [] }), { status: 200 })))
     const { ctx, fiber } = await bench()
-    const header = ctx.slots.entries('sidebar.right.tab.document.actions')[0]
+    const ids = (slot: string) => ctx.slots.entries(slot as never).map(entry => entry.options.id)
+    expect(ids('sidebar.right.tab.document.actions')).toEqual(['download-file', 'open-in-app'])
+    expect(ids('deliverables.file.actions')).toEqual(['download-file', 'open-in-app'])
+    // An unsupported preview offers no path control of its own, so saving there is left to the type's own card.
+    expect(ids('sidebar.right.tab.document.unpreviewable')).toEqual(['open-in-app'])
+    const header = ctx.slots.entries('sidebar.right.tab.document.actions').find(entry => entry.options.id === 'open-in-app')
     const empty = ctx.slots.entries('sidebar.right.tab.document.unpreviewable')[0]
     expect(header?.component).toBe(OpenPathAction)
+    expect(ctx.slots.entries('deliverables.file.actions').find(entry => entry.options.id === 'download-file')?.component).toBe(DownloadFileAction)
     expect(empty?.component).toBe(OpenPathEmptyAction)
-    expect(ctx.slots.entries('deliverables.file.actions')).toHaveLength(1)
     expect(header?.options).toMatchObject({ id: 'open-in-app' })
     const face = (header?.inject as unknown as () => OpenPathInjected)()
     const emptyFace = (empty?.inject as unknown as () => OpenPathInjected)()
@@ -190,9 +196,9 @@ describe('open-in-app browser half', () => {
     expect(await face.openPath('/w/clip.mp4', 'reveal')).toBeNull()
     expect(remote.session.openWorkspacePath).toHaveBeenLastCalledWith({ path: '/w/clip.mp4', action: 'reveal' })
     await fiber.dispose()
-    expect(ctx.slots.entries('sidebar.right.tab.document.actions').map(entry => entry.options.id)).not.toContain('open-in-app')
-    expect(ctx.slots.entries('sidebar.right.tab.document.unpreviewable').map(entry => entry.options.id)).not.toContain('open-in-app')
-    expect(ctx.slots.entries('deliverables.file.actions')).toHaveLength(0)
+    expect(ids('sidebar.right.tab.document.actions')).toEqual([])
+    expect(ids('sidebar.right.tab.document.unpreviewable')).toEqual([])
+    expect(ids('deliverables.file.actions')).toEqual([])
   })
 
   it('adapts the Session directory, shares the controller with the file tree, and removes both on teardown', async () => {

@@ -355,6 +355,22 @@ describe('ReviewTab', () => {
     expect(view.getByText(en['changes.oversized'])).toBeTruthy()
   })
 
+  it('hands the contributed actions the workspace-resolved path of the reviewed file', () => {
+    const summaries = new ChangesSummaryStore()
+    summaries.state.set({ [SUMMARY_URL]: summary })
+    const controller = new PresentedOpenController()
+    controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
+    // The save name comes from the path joined with the viewed Session workspace; a changed
+    // file already absolute names itself, and the Host resolves symlinks before naming it.
+    const relative = mount({ summaries, controller, params: { index: 0 } })
+    expect(relative.view.container.querySelector('[data-absolute-path]')?.getAttribute('data-absolute-path'))
+      .toBe('/work/app/src/app/main.ts')
+    relative.view.unmount()
+    const absolute = mount({ summaries, controller, params: { index: 1 } })
+    expect(absolute.view.container.querySelector('[data-absolute-path]')?.getAttribute('data-absolute-path'))
+      .toBe('/tmp/out/big.bin')
+  })
+
   it('states the summary and comparison that stand in for hunks, and retries a failed read', () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: 'missing' })

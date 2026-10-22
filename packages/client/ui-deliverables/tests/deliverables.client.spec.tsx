@@ -39,10 +39,17 @@ import { en, zh } from '../src/client/locales.ts'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 
-function openProps(controller = new PresentedOpenController(), summaries = new ChangesSummaryStore()) {
+function openProps(controller = new PresentedOpenController(), summaries = new ChangesSummaryStore(), cwd?: string) {
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
   const diffs = new ChangesDiffStore()
-  const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
+  const viewed = SessionId('child-session')
+  const sessions: SessionListState = cwd === undefined
+    ? { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
+    : {
+      ids: [viewed],
+      byId: { [viewed]: { id: viewed, displayTitle: 'Workspace', cwd, running: false, retainedBy: {}, blank: false, updatedAt: 0 } },
+      phase: 'ready', projectionsBySession: {},
+    }
   return {
     SessionProvider: ({ children }: { children?: import('react').ReactNode }) => <>{children}</>,
     renderSlot: renderFileActions,
@@ -911,6 +918,22 @@ describe('presented files', () => {
     fireEvent.click(view.getByRole('button', { name: 'Collapse delivered files' }))
     expect(view.container.querySelectorAll('[data-presented-file]')).toHaveLength(4)
     expect(view.container.querySelector('[data-changed-files]')).toBeNull()
+  })
+
+  it('hands the contributed actions the path that names a browser save', () => {
+    const savedName = (path: string, cwd: string) => {
+      const props = openProps(new PresentedOpenController(), new ChangesSummaryStore(), cwd)
+      props.openPresented.mockResolvedValue(null)
+      const view = render(<Deliverables {...props} matched={{ changes: null, presented: [{ path, seq: 2, index: 0 }] }}
+        openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
+      const name = view.container.querySelector('[data-absolute-path]')?.getAttribute('data-absolute-path')
+      view.unmount()
+      return name
+    }
+    // A delivered relative path resolves against the Session workspace with that platform's
+    // separator; a path delivered already absolute names the saved file on its own.
+    expect(savedName('report.pdf', 'C:\\work\\app')).toBe('C:\\work\\app\\report.pdf')
+    expect(savedName('/tmp/out/report.pdf', '/work/app')).toBe('/tmp/out/report.pdf')
   })
 })
 

@@ -9,9 +9,16 @@ import { SessionMediaReferences } from '../src/media-references.ts'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const DEFAULT_LIMIT = 20 * 1024 * 1024
+/** Mirrors the route's `SAVE_WINDOW_BYTES` streaming granularity. */
+const SAVE_WINDOW_BYTES = 4 * 1024 * 1024
 
 async function responseBytes(response: Response): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer())
+}
+
+function readerOf(response: Response): ReadableStreamDefaultReader<Uint8Array> {
+  if (response.body === null) throw new Error('save response carries no body')
+  return response.body.getReader()
 }
 
 describe('SessionMediaReferences /api/file', () => {
@@ -27,7 +34,7 @@ describe('SessionMediaReferences /api/file', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  async function mount(maxBytes = DEFAULT_LIMIT) {
+  async function mount(maxBytes = DEFAULT_LIMIT, downloadMaxBytes = maxBytes) {
     const ctx = new Context()
     contexts.push(ctx)
     let handler: ((request: Request) => Promise<Response>) | undefined
@@ -42,13 +49,14 @@ describe('SessionMediaReferences /api/file', () => {
     } as never)
     ctx.provide('attachments', { imageLimits: { maxImageBytes: maxBytes } } as never)
     await ctx.plugin(LocalFileSystem, { cwd: root }).await()
-    await ctx.plugin(SessionMediaReferences).await()
+    await ctx.plugin(SessionMediaReferences, { maxBytes: downloadMaxBytes }).await()
     const raw = (url: string, init?: RequestInit) => {
       if (handler === undefined) throw new Error('route not registered')
       return handler(new Request(url, init))
     }
     return {
       call: (path: string, init?: RequestInit) => raw(`http://127.0.0.1/api/file?path=${encodeURIComponent(path)}`, init),
+      download: (path: string, init?: RequestInit) => raw(`http://127.0.0.1/api/file?path=${encodeURIComponent(path)}&download=1`, init),
       raw,
       fs: ctx.fs as LocalFileSystem,
       unregister,
@@ -160,8 +168,10 @@ describe('SessionMediaReferences /api/file', () => {
     expect(head.status).toBe(400)
     expect(head.body).toBeNull()
     expect((await route.call(join(root, 'missing.png'))).status).toBe(404)
+    expect((await route.download(join(root, 'missing.png'))).status).toBe(404)
     await mkdir(join(root, 'frames.png'))
     expect((await route.call(join(root, 'frames.png'))).status).toBe(403)
+    expect((await route.download(join(root, 'frames.png'))).status).toBe(403)
   })
 
   it('reads files and symlink targets outside the default cwd without a workspace registry', async () => {
@@ -214,6 +224,139 @@ describe('SessionMediaReferences /api/file', () => {
     expect(response.headers.get('content-length')).toBe('0')
     expect(await response.text()).toBe('')
     expect((await route.call(path, { signal: AbortSignal.abort() })).status).toBe(499)
+    const saved = await route.download(path)
+    expect(saved.headers.get('content-length')).toBe('0')
+    expect(await saved.text()).toBe('')
+    expect((await route.download(path, { signal: AbortSignal.abort() })).status).toBe(499)
+  })
+
+  it('saves a requested download under the resolved file name and stays inline otherwise', async () => {
+    const route = await mount()
+    const name = '报告 2026.pdf'
+    const path = join(root, name)
+    await writeFile(path, PNG_BYTES)
+    expect((await route.call(path)).headers.get('content-disposition')).toBeNull()
+    const disposition = (await route.download(path)).headers.get('content-disposition')
+    expect(disposition).toBe(`attachment; filename="__ 2026.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`)
+    const head = await route.download(path, { method: 'HEAD' })
+    expect(head.status).toBe(200)
+    expect(head.headers.get('content-disposition')).toBe(disposition)
+    expect(head.body).toBeNull()
+  })
+
+  it.each([
+    ['/remote/we"ir\nd\rname.txt', 'we_ir_d_name.txt'],
+    ['C:\\work\\导出 (1).csv', '__ (1).csv', '%E5%AF%BC%E5%87%BA%20%281%29.csv'],
+    ['/remote/target.', 'target'],
+    ['/remote/.', 'download'],
+  ])('sanitizes the resolved name %s to %s', async (displayPath, fallback, extended = fallback) => {
+    const route = await mount()
+    vi.spyOn(route.fs, 'resolve').mockResolvedValue({ targetKey: FsTargetKey('opaque'), displayPath })
+    vi.spyOn(route.fs, 'stat').mockResolvedValue({ type: 'file', version: FsVersion('v1'), size: PNG_BYTES.length })
+    vi.spyOn(route.fs, 'readByteRange').mockResolvedValue(PNG_BYTES)
+    const disposition = (await route.download('/requested/path.png')).headers.get('content-disposition')
+    expect(disposition).toBe(`attachment; filename="${fallback}"; filename*=UTF-8''${extended}`)
+    expect(disposition).not.toMatch(/[\r\n\0]/u)
+  })
+
+  it('refuses a save above the configured cap while the inline view stays available', async () => {
+    const route = await mount(DEFAULT_LIMIT, PNG_BYTES.length)
+    const path = join(root, 'over-limit.png')
+    await writeFile(path, PNG_BYTES)
+    await appendFile(path, new Uint8Array(1))
+    expect((await route.call(path)).status).toBe(200)
+    const response = await route.download(path)
+    expect(response.status).toBe(413)
+    expect(response.headers.get('content-disposition')).toBeNull()
+    expect((await route.download(path, { method: 'HEAD' })).status).toBe(413)
+  })
+
+  it('streams a save that exceeds the inline cap in fixed windows', async () => {
+    const content = new Uint8Array(SAVE_WINDOW_BYTES + 5_000).map((_, index) => index % 251)
+    const route = await mount(PNG_BYTES.length, content.length)
+    const path = join(root, 'app.apk')
+    await writeFile(path, content)
+    const windows = vi.spyOn(route.fs, 'readByteRange')
+    const response = await route.download(path)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-length')).toBe(String(content.length))
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="app.apk"; filename*=UTF-8\'\'app.apk')
+    const delivered = await responseBytes(response)
+    expect(delivered.byteLength).toBe(content.length)
+    expect(delivered[4]).toBe(content[4])
+    expect(delivered[SAVE_WINDOW_BYTES]).toBe(content[SAVE_WINDOW_BYTES])
+    expect(delivered[content.length - 1]).toBe(content[content.length - 1])
+    expect(windows).toHaveBeenCalledTimes(2)
+    expect(windows).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ displayPath: path }),
+      { offset: SAVE_WINDOW_BYTES, length: 5_000 },
+      expect.any(AbortSignal),
+    )
+    expect((await route.download(path, { method: 'HEAD' })).status).toBe(200)
+  })
+
+  it('buffers a save under the cap when the provider reports no size', async () => {
+    const route = await mount()
+    const path = join(root, 'unsized.png')
+    await writeFile(path, PNG_BYTES)
+    vi.spyOn(route.fs, 'stat').mockResolvedValue({ type: 'file', version: FsVersion('v1') })
+    const response = await route.download(path)
+    expect(response.headers.get('content-length')).toBe(String(PNG_BYTES.length))
+    expect(await responseBytes(response)).toEqual(PNG_BYTES)
+  })
+
+  it('ends a save when the file shrinks below the reported size', async () => {
+    const route = await mount(DEFAULT_LIMIT, 3 * SAVE_WINDOW_BYTES)
+    const path = join(root, 'shrinking.png')
+    await writeFile(path, new Uint8Array(2 * SAVE_WINDOW_BYTES))
+    const read = vi.spyOn(route.fs, 'readByteRange')
+      .mockResolvedValueOnce(new Uint8Array(SAVE_WINDOW_BYTES))
+      .mockResolvedValueOnce(new Uint8Array(0))
+    const response = await route.download(path)
+    expect(response.headers.get('content-length')).toBe(String(2 * SAVE_WINDOW_BYTES))
+    expect(await responseBytes(response)).toHaveLength(SAVE_WINDOW_BYTES)
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops streaming a save once the request is aborted', async () => {
+    const route = await mount()
+    const path = join(root, 'clip.mp4')
+    await writeFile(path, new Uint8Array(2 * SAVE_WINDOW_BYTES))
+    const read = vi.spyOn(route.fs, 'readByteRange').mockResolvedValue(new Uint8Array(SAVE_WINDOW_BYTES))
+    const abort = new AbortController()
+    const response = await route.download(path, { signal: abort.signal })
+    const reader = readerOf(response)
+    expect((await reader.read()).done).toBe(false)
+    abort.abort()
+    expect((await reader.read()).done).toBe(true)
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends a save quietly on disconnect and surfaces other read failures', async () => {
+    const route = await mount()
+    const path = join(root, 'flaky.mp4')
+    await writeFile(path, new Uint8Array(3 * SAVE_WINDOW_BYTES))
+    const abort = new AbortController()
+    const read = vi.spyOn(route.fs, 'readByteRange').mockImplementation(async (_target, range) => {
+      if (range.offset > 0) {
+        abort.abort()
+        throw new FsError('read aborted', 'FS_ABORTED')
+      }
+      return new Uint8Array(range.length)
+    })
+    const disconnected = await route.download(path, { signal: abort.signal })
+    expect(await responseBytes(disconnected)).toHaveLength(SAVE_WINDOW_BYTES)
+    expect(read).toHaveBeenCalledTimes(2)
+
+    read.mockReset()
+    read.mockImplementation(async (_target, range) => {
+      if (range.offset > 0) throw new FsError('provider stream failed', 'FS_IO_ERROR')
+      return new Uint8Array(range.length)
+    })
+    const reader = readerOf(await route.download(path))
+    expect((await reader.read()).done).toBe(false)
+    await expect(reader.read()).rejects.toThrow('provider stream failed')
   })
 
   it('unregisters the route on disposal', async () => {

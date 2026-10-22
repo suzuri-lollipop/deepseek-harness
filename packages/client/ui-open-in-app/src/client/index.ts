@@ -1,6 +1,7 @@
 /**
  * Shared native opening controls for workspace directories, document previews,
- * delivery cards, and changed-file review. Directory choices persist in the browser;
+ * delivery cards, and changed-file review, plus the browser save control for
+ * one file. Directory choices persist in the browser;
  * file defaults and application lists come from the serving Host desktop.
  */
 
@@ -24,6 +25,7 @@ import { OpenInAppAction, type OpenInAppActionInjected, type OpenInAppActionProp
 import { OpenInAppPathController } from './open-path.ts'
 import { OpenPathAction, type OpenPathInjected } from './OpenPathAction.tsx'
 import { FileRouteAction } from './FileRouteAction.tsx'
+import { DownloadFileAction } from './DownloadFileAction.tsx'
 import { OpenPathEmptyAction } from './OpenPathEmptyAction.tsx'
 import { en, NS, zh, type OpenInAppKey } from './locales.ts'
 
@@ -38,6 +40,7 @@ export type { OpenInAppActionInjected, OpenInAppActionProps } from './OpenInAppA
 export type { OpenInAppPathAction, OpenInAppPathFailure, OpenInAppPathRemote } from './open-path.ts'
 export type { OpenPathActionProps, OpenPathInjected } from './OpenPathAction.tsx'
 export type { OpenPathEmptyActionProps } from './OpenPathEmptyAction.tsx'
+export type { DownloadFileActionProps } from './DownloadFileAction.tsx'
 
 /** Required services: sessions, layout selection, the slot registry, copy, Remote calls, and shortcuts. */
 export const inject = ['sessions', 'slots', 'locale', 'remote', 'remote.session', 'shortcuts', 'layout']
@@ -120,6 +123,10 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: pathInjected,
   }, OpenPathAction))
+  ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({
+    name: 'sidebar.right.tab.document.actions',
+    id: 'download-file', order: -1, locale: NS,
+  }, DownloadFileAction))
   ctx.slots.inject('sidebar.right.tab.document.unpreviewable', () => ctx.slots.register({
     name: 'sidebar.right.tab.document.unpreviewable',
     id: 'open-in-app',
@@ -129,7 +136,13 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({
     name: 'deliverables.file.actions', id: 'open-in-app', locale: NS,
   }, FileRouteAction))
+  ctx.slots.inject('deliverables.file.actions', () => ctx.slots.register({
+    name: 'deliverables.file.actions', id: 'download-file', order: -1, locale: NS,
+  }, DownloadFileAction))
   ctx.slots.inject('deliverables.review.file.actions', () => ctx.slots.register({
     name: 'deliverables.review.file.actions', id: 'open-in-app', locale: NS,
   }, FileRouteAction))
+  ctx.slots.inject('deliverables.review.file.actions', () => ctx.slots.register({
+    name: 'deliverables.review.file.actions', id: 'download-file', order: -1, locale: NS,
+  }, DownloadFileAction))
 }

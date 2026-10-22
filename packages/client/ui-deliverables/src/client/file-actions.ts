@@ -4,13 +4,15 @@ import type { PresentedAction } from '../presented.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
-    /** Open one file through its authorized Session event coordinates. */
+    /** Controls on one delivered file: opening through its authorized Session event route, and saving it through the file route. */
     'deliverables.file.actions': {
       kind: 'list'
       scope: 'session'
       owner: {
         /** Authenticated document-relative action route carrying Session event coordinates. */
         readonly actionUrl: string
+        /** Absolute Host path of the file, fetched by a browser that has no local desktop. */
+        readonly absolutePath: string
         readonly available: boolean
         readonly pending: boolean
         /** Execute the selected native action and publish status on the owning file surface. */

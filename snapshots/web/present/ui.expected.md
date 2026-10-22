@@ -37,10 +37,14 @@
 - paragraph: PRESENT_DONE
 - button "Preview report.txt in sidebar"
 - text: report.txt delivered report
+- link "Download report.txt":
+  - /url: {{origin}}/api/file?path=%2Ftmp%2F{{workspace}}%2Fworkspace%2Freport.txt&download=1
 - button "Open in Test Editor"
 - button "More ways to open"
 - button "Preview 说明.txt in sidebar"
 - text: 说明.txt delivered note
+- link "Download 说明.txt":
+  - /url: {{origin}}/api/file?path=%2Ftmp%2F{{workspace}}%2Fworkspace%2F%E8%AF%B4%E6%98%8E.txt&download=1
 - button "Open in Test Editor"
 - button "More ways to open"
 - button "Copy"

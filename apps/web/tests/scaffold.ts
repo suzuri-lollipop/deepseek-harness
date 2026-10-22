@@ -1577,7 +1577,7 @@ function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): st
  * result, so by default the capture first waits for the session header's
  * running-job control to leave; a scenario whose milestone is a running job
  * keeps it with `runningJobs: 'keep'`.
- * @param page - the page under test.
+ * @param page - the page under test; its origin collapses to `{{origin}}`.
  * @param selector - the region locator selector.
  * @param workspaceCwd - normalization input.
  * @param options - `normalizeAge` collapses relative-time buckets to `{{age}}`
@@ -1602,11 +1602,14 @@ export async function captureStableAria(
   }
   const region = page.locator(selector).first()
   const age = options.normalizeAge === true
+  // The harness serves the app on an ephemeral port, so a rendered absolute URL
+  // — a file-route link, for example — carries a port no golden can commit.
+  const origin = new URL(page.url()).origin
   const normalize = (snapshot: string): string => {
     for (const [value, token] of options.replacements ?? []) {
       snapshot = snapshot.split(value).join(token)
     }
-    return normalizeAria(snapshot, workspaceCwd, age)
+    return normalizeAria(snapshot.split(origin).join('{{origin}}'), workspaceCwd, age)
   }
   let previous = normalize(await region.ariaSnapshot())
   await expect.poll(async () => {

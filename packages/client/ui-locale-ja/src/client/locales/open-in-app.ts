@@ -43,4 +43,5 @@ export const ja = {
   'app.explorer': 'エクスプローラー',
   'app.filemanager': 'ファイルマネージャー',
   'app.terminal': 'ターミナル',
+  'path.download': '{name} をダウンロード',
 }

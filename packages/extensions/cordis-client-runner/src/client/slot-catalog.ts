@@ -1615,8 +1615,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'deliverables.file.actions',
     kind: 'list',
     scope: 'session',
-    summary: 'Open one file through its authorized Session event coordinates.',
-    doc: 'Open one file through its authorized Session event coordinates.',
+    summary: 'Controls on one delivered file: opening through its authorized Session event route, and saving it through the file route.',
+    doc: 'Controls on one delivered file: opening through its authorized Session event route, and saving it through the file route.',
     registerOptions: [
       {
         name: 'id',
@@ -1665,6 +1665,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'conversation.chat.turnTail\' (client-ui-deliverables), so it exists while that entry is mounted',
     occupants: [
       'client-ui-open-in-app FileRouteAction id \'open-in-app\'',
+      'client-ui-open-in-app DownloadFileAction id \'download-file\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'deliverables.file.actions\', () => ctx.slots.register(\n      { name: \'deliverables.file.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -1725,10 +1726,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'sidebar.right.pane.tab\' (client-ui-deliverables), so it exists while that entry is mounted',
     occupants: [
       'client-ui-open-in-app FileRouteAction id \'open-in-app\'',
+      'client-ui-open-in-app DownloadFileAction id \'download-file\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'deliverables.review.file.actions\', () => ctx.slots.register(\n      { name: \'deliverables.review.file.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-deliverables/src/client/file-actions.ts:21',
+    source: 'packages/client/ui-deliverables/src/client/file-actions.ts:23',
   },
   {
     key: 'main',
@@ -3426,6 +3428,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'sidebar.right.pane.tab\' (client-ui-sidebar-documentpreview), so it exists while that entry is mounted',
     occupants: [
       'client-ui-open-in-app OpenPathAction id \'open-in-app\'',
+      'client-ui-open-in-app DownloadFileAction id \'download-file\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'sidebar.right.tab.document.actions\', () => ctx.slots.register(\n      { name: \'sidebar.right.tab.document.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

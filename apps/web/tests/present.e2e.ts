@@ -293,4 +293,26 @@ fs.appendFileSync(${JSON.stringify(openLog)}, JSON.stringify({ path, action, con
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   })
+
+  it('saves a delivered file through the browser without a local Host', async () => {
+    await page.setViewportSize({ width: 1680, height: 1000 })
+    const card = page.locator('[data-presented-file]').filter({ hasText: '说明.txt' })
+    await scrollIntoView(card)
+    const link = card.getByRole('link', { name: 'Download 说明.txt', exact: true })
+    // Mobile downloaders that ignore the response header name this attribute instead.
+    expect(await link.getAttribute('download')).toBe('说明.txt')
+    const saved = page.waitForEvent('download')
+    await link.click()
+    const download = await saved
+    // The link rides the same authenticated file route as the inline preview, asking for a save.
+    const url = new URL(download.url())
+    expect(url.pathname).toBe('/api/file')
+    expect(url.searchParams.get('download')).toBe('1')
+    expect(url.searchParams.get('path')).toBe(await realpath(join(cwd, '说明.txt')))
+    // The Host names the saved file after the delivered path it resolved, not after its route.
+    expect(download.suggestedFilename()).toBe('说明.txt')
+    expect(await download.failure()).toBeNull()
+    expect(await readFile(await download.path(), 'utf8')).toBe('EDITED_NOTE\n')
+    expect(downloads).toEqual(['说明.txt'])
+  }, 60_000)
 })

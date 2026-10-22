@@ -122,3 +122,16 @@ export function fileMediaUrl(base: string, path: string): string | undefined {
     || /^[/\\]{2}/u.test(path) || /[\u0000-\u001f\u007f]/u.test(path)) return undefined
   return new URL(`api/file?path=${encodeURIComponent(path)}`, base).href
 }
+
+/**
+ * Address a decoded absolute file path as a file the browser saves instead of
+ * displaying, through the authenticated file route. The Host names the saved
+ * file after the resolved path, so the URL carries no filename of its own.
+ * @param base - HTTP(S) application base, including its deployment prefix, or `dsh-app://app/`.
+ * @param path - Native file path; URL escapes in authored Markdown must already be decoded.
+ * @returns Download URL, or undefined for unsupported transports and non-absolute paths.
+ */
+export function fileDownloadUrl(base: string, path: string): string | undefined {
+  const media = fileMediaUrl(base, path)
+  return media === undefined ? undefined : `${media}&download=1`
+}
