@@ -27,21 +27,21 @@
   - code: present
   - text: succeeded for
   - code:
-    - button "Open report.txt in sidebar": report.txt
+    - button "Open {{cwd}}/workspace/report.txt in sidebar": report.txt
   - text: and
   - code:
-    - button "Open 说明.txt in sidebar": 说明.txt
+    - button "Open {{cwd}}/workspace/说明.txt in sidebar": 说明.txt
   - text: ", after which the program deliberately threw the string"
   - code: AFTER_PRESENT
   - text: — no retries, no extra files.
 - paragraph: PRESENT_DONE
-- button "Preview report.txt in sidebar"
+- button "Preview {{cwd}}/workspace/report.txt in sidebar"
 - text: report.txt delivered report
 - link "Download report.txt":
   - /url: {{origin}}/api/file?path=%2Ftmp%2F{{workspace}}%2Fworkspace%2Freport.txt&download=1
 - button "Open in Test Editor"
 - button "More ways to open"
-- button "Preview 说明.txt in sidebar"
+- button "Preview {{cwd}}/workspace/说明.txt in sidebar"
 - text: 说明.txt delivered note
 - link "Download 说明.txt":
   - /url: {{origin}}/api/file?path=%2Ftmp%2F{{workspace}}%2Fworkspace%2F%E8%AF%B4%E6%98%8E.txt&download=1
