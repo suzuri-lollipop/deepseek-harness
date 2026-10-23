@@ -460,6 +460,11 @@
     - id: ui-user-questions
       name: '@deepseek-ai/dsh-client-ui-user-questions'
 
+    # Browser Notifications when a pending approval or question awaits an
+    # unfocused page; the General Settings row owns the enable choice.
+    - id: ui-notification
+      name: '@deepseek-ai/dsh-client-ui-notification'
+
     - id: ui-trajectory
       name: '@deepseek-ai/dsh-client-ui-trajectory'
 
