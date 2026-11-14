@@ -3,7 +3,8 @@
  * filesystem provider: inline views stay inside the attachment image cap, while
  * a save (`download=1`) streams up to the Host save cap. Paths and MIME types do
  * not restrict access; the connection service authenticates requests before this
- * handler.
+ * handler. A request without the current `v` version is redirected, uncached, to
+ * the versioned URL, whose response is cacheable indefinitely.
  * @module @deepseek-ai/dsh-api-session-controller/media-references
  */
 
@@ -16,11 +17,13 @@ import { FsError, type FileSystem, type FsTarget } from '@deepseek-ai/dsh-fs'
 import mime from 'mime-types'
 
 const BASE_HEADERS = {
-  'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
   // HTML and SVG files may be opened directly on the authenticated API origin.
   'Content-Security-Policy': "sandbox; default-src 'none'",
 }
+const NO_STORE = { ...BASE_HEADERS, 'Cache-Control': 'private, no-store' }
+// A versioned URL names one file version, so its response never changes.
+const VERSIONED = { ...BASE_HEADERS, 'Cache-Control': 'private, max-age=31536000, immutable' }
 
 /** Request parameter that asks for the bytes as a saved file instead of an inline view. */
 const DOWNLOAD_PARAMETER = 'download'
@@ -73,29 +76,34 @@ async function serveFile(
   saveMaxBytes: number,
 ): Promise<Response> {
   const fail = (status: number, text: string): Response =>
-    new Response(request.method === 'HEAD' ? null : text, { status, headers: BASE_HEADERS })
+    new Response(request.method === 'HEAD' ? null : text, { status, headers: NO_STORE })
   const parameters = new URL(request.url).searchParams
   const path = parameters.get('path')
   if (path === null || path.length === 0) return fail(400, 'missing path')
   if (path.includes('\0') || !isAbsolute(path)) return fail(400, 'absolute path required')
   try {
     const target = await fs.resolve(path, { signal: request.signal })
-    const mediaType = mime.lookup(target.displayPath) || 'application/octet-stream'
-    const headers: Record<string, string> = {
-      ...BASE_HEADERS,
-      'Content-Type': mediaType,
-    }
+    const info = await fs.stat(target, request.signal)
+    if (info === undefined) return fail(404, 'not found')
+    if (info.type !== 'file') return fail(403, 'not a regular file')
     const saving = parameters.has(DOWNLOAD_PARAMETER)
-    if (saving) headers['Content-Disposition'] = attachmentDisposition(target.displayPath)
     const cap = saving ? saveMaxBytes : maxBytes
+    if (info.size !== undefined && info.size > cap) return fail(413, 'file exceeds byte limit')
+    if (parameters.get('v') !== info.version) {
+      // Relative to the request URL, so deployment prefixes and the Desktop scheme are kept.
+      // A save rides the redirect, so the downloader reaches the versioned URL itself.
+      const query = new URLSearchParams({ path, v: info.version })
+      if (saving) query.set(DOWNLOAD_PARAMETER, '1')
+      const location = `?${query.toString()}`
+      return new Response(null, { status: 302, headers: { ...NO_STORE, Location: location } })
+    }
+    const headers: Record<string, string> = {
+      ...VERSIONED,
+      'Content-Type': mime.lookup(target.displayPath) || 'application/octet-stream',
+    }
+    if (saving) headers['Content-Disposition'] = attachmentDisposition(target.displayPath)
     if (request.method === 'HEAD') {
-      const info = await fs.stat(target, request.signal)
-      if (info === undefined) return fail(404, 'not found')
-      if (info.type !== 'file') return fail(403, 'not a regular file')
-      if (info.size !== undefined) {
-        if (info.size > cap) return fail(413, 'file exceeds byte limit')
-        headers['Content-Length'] = String(info.size)
-      }
+      if (info.size !== undefined) headers['Content-Length'] = String(info.size)
       return new Response(null, { headers })
     }
     if (!saving) {
@@ -104,12 +112,9 @@ async function serveFile(
       return new Response(bytes.slice(), { headers })
     }
     // A save asks for the whole file, so it is bounded by the Host save cap and
-    // streamed instead of buffered. The size comes from `stat` and the first window
-    // is read before the response is composed, so a provider refusal or an
-    // over-capacity file still reaches the client as a status, not a committed body.
-    const info = await fs.stat(target, request.signal)
-    if (info === undefined) return fail(404, 'not found')
-    if (info.type !== 'file') return fail(403, 'not a regular file')
+    // streamed instead of buffered. The size comes from the `stat` above and the
+    // first window is read before the response is composed, so a provider refusal
+    // still reaches the client as a status, not a committed body.
     if (info.size === undefined) {
       // Without a size the response can carry neither `Content-Length` nor a
       // streaming bound, so the provider read enforces the cap while reading.
@@ -117,7 +122,6 @@ async function serveFile(
       headers['Content-Length'] = String(bytes.byteLength)
       return new Response(bytes.slice(), { headers })
     }
-    if (info.size > cap) return fail(413, 'file exceeds byte limit')
     headers['Content-Length'] = String(info.size)
     const first = await fs.readByteRange(target, { offset: 0, length: Math.min(SAVE_WINDOW_BYTES, info.size) }, request.signal)
     return new Response(saveBody(fs, target, info.size, first, request.signal), { headers })
