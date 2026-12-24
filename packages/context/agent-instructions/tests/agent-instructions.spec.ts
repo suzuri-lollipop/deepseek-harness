@@ -53,13 +53,17 @@ import {
 import { resolveConfig } from '../src/config.ts'
 import {
   AGENTS_GLOBAL_DIRECTORY,
+  AGENTS_GLOBAL_RULES_DIRECTORY,
   candidateScopeKey,
+  instructionScopeKey,
   renderInstructionChanges,
   renderAgentInstructionSet,
+  scopeForDisplayPath,
   USER_GLOBAL_DIRECTORY,
   USER_GLOBAL_FILE,
   type ChangeRenderItem,
 } from '../src/render.ts'
+import { scopeInstructionFile } from '../src/files.ts'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   mountAgentLoopTestDependencies,
@@ -259,8 +263,21 @@ class RecordingFileSystem extends FileSystem {
     })()
   }
 
-  override async listDir(_target: FsTarget): Promise<FsDirEntry[]> {
-    return []
+  override async listDir(target: FsTarget): Promise<FsDirEntry[]> {
+    const dir = String(target.targetKey)
+    const entries: FsDirEntry[] = []
+    for (const [key, entry] of this.entries) {
+      if (dirname(key) !== dir) continue
+      const name = key.slice(dir.length + 1).split(sep)[0]
+      if (name === undefined) continue
+      entries.push({
+        name,
+        type: entry.type === 'file' ? 'file' : entry.type === 'directory' ? 'directory' : 'other',
+        target: { targetKey: brandString<FsTargetKey>(key), displayPath: key },
+        ...(entry.version === undefined ? {} : { version: entry.version }),
+      })
+    }
+    return entries.sort((a, b) => a.name.localeCompare(b.name))
   }
 
   override async writeText(_target: FsTarget, _content: string, _expected?: FsWriteIntent): Promise<FsWriteOutcome> {
@@ -852,6 +869,86 @@ describe('workspace context instruction discovery', () => {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })
       await rm(home, { recursive: true, force: true })
+      await rm(agents, { recursive: true, force: true })
+    }
+  })
+
+  it('loads shared-agents rules Markdown files in name order after its AGENTS.md', async () => {
+    const root = await tempRepo()
+    const home = await tempRepo()
+    const agents = await tempRepo()
+    try {
+      await mkdir(join(root, '.git'), { recursive: true })
+      await write(join(agents, 'AGENTS.md'), 'shared agents rule')
+      await write(join(agents, 'rules', 'zeta.md'), 'zeta rule')
+      await write(join(agents, 'rules', 'alpha.md'), 'alpha rule')
+      await write(join(agents, 'rules', 'notes.txt'), 'not markdown')
+      await write(join(agents, 'rules', 'nested', 'deep.md'), 'nested rule')
+      await write(join(agents, 'rules', 'UPPER.MD'), 'uppercase extension')
+
+      pinHarnessHome(home)
+      pinAgentsHome(agents)
+      const files = await discoverBaselineInstructionFiles({ cwd: root })
+      const loaded = await loadBaselineInstructions({ cwd: root, maxBytes: 65536 })
+
+      expect(files.map(file => file.displayPath)).toEqual([
+        '$DSH_AGENTS_HOME/AGENTS.md',
+        '$DSH_AGENTS_HOME/rules/alpha.md',
+        '$DSH_AGENTS_HOME/rules/zeta.md',
+      ])
+      const text = loaded?.text ?? ''
+      expect(text).toContain('Instructions from: $DSH_AGENTS_HOME/rules/alpha.md\n\nalpha rule')
+      expect(text).toContain('Instructions from: $DSH_AGENTS_HOME/rules/zeta.md\n\nzeta rule')
+      expect(text.indexOf('shared agents rule')).toBeLessThan(text.indexOf('alpha rule'))
+      expect(text.indexOf('alpha rule')).toBeLessThan(text.indexOf('zeta rule'))
+      expect(text).not.toContain('nested rule')
+      expect(text).not.toContain('not markdown')
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(root, { recursive: true, force: true })
+      await rm(home, { recursive: true, force: true })
+      await rm(agents, { recursive: true, force: true })
+    }
+  })
+
+  it('labels shared-agents rules files as ~/.agents/rules when the default root applies', async () => {
+    const root = await tempRepo()
+    const home = await tempRepo()
+    try {
+      await write(join(home, '.agents/rules/style.md'), 'style rule')
+
+      vi.stubEnv('DSH_HOME', '')
+      vi.stubEnv('DSH_AGENTS_HOME', '')
+      vi.resetModules()
+      vi.doMock('node:os', () => ({ homedir: () => home }))
+      const isolated = await import('@deepseek-ai/dsh-agent-instructions')
+      const files = await isolated.discoverBaselineInstructionFiles({ cwd: root })
+
+      expect(files.map(file => file.displayPath)).toEqual(['~/.agents/rules/style.md'])
+    } finally {
+      vi.unstubAllEnvs()
+      vi.doUnmock('node:os')
+      vi.resetModules()
+      await rm(root, { recursive: true, force: true })
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  it('round-trips a rules file through its user-global scope', async () => {
+    const agents = await tempRepo()
+    try {
+      pinAgentsHome(agents)
+      const resolved = resolveConfig({ maxBytes: 65536 })
+      const displayPath = '$DSH_AGENTS_HOME/rules/style.md'
+      const scope = instructionScopeKey(displayPath)
+
+      expect(scopeForDisplayPath(displayPath)).toBe(AGENTS_GLOBAL_RULES_DIRECTORY)
+      expect(scopeInstructionFile(scope, agents, resolved)).toEqual({
+        absolutePath: join(agents, 'rules', 'style.md'),
+        displayPath,
+      })
+    } finally {
+      vi.unstubAllEnvs()
       await rm(agents, { recursive: true, force: true })
     }
   })
@@ -5144,6 +5241,47 @@ describe('dynamic nested workspace context injection', () => {
       vi.unstubAllEnvs()
       await ctx.fiber.dispose()
       await rm(dirname(root), { recursive: true, force: true })
+    }
+  })
+
+  it('discovers a shared-agents rules file during reconciliation', async () => {
+    const root = join(await tempRepo(), 'virtual-repo')
+    const agents = join(await tempRepo(), 'virtual-agents')
+    const ctx = new Context()
+    provideWorkingDirectoryFixture(ctx)
+    try {
+      await ctx.plugin(RecordingFileSystem)
+      const fs = ctx.fs as RecordingFileSystem
+      fs.entries.set(join(root, '.git'), { type: 'directory' })
+      fs.entries.set(join(agents, 'rules', 'style.md'), { type: 'file', content: 'reconciled rule' })
+      const agent = await stubAgent(root)
+      pinAgentsHome(agents)
+      const resolved = resolveConfig({
+        maxBytes: 65536,
+        instructionFileCandidates: ['AGENTS.md'],
+        localInstructionFileCandidates: [],
+      })
+
+      const result = await reconcileInstructionContext(agent, resolved, new WeakMap(), fs, {
+        cwd: root,
+        authorityMessages: [],
+        scopeMessages: [],
+        touchedPaths: [],
+        includeBaselineScopes: true,
+        signal: testToolSignal,
+      })
+
+      expect(result?.context.source).toMatchObject({
+        changes: [{ action: 'set', scope: sk(AGENTS_GLOBAL_RULES_DIRECTORY, 'style.md'), path: '$DSH_AGENTS_HOME/rules/style.md' }],
+      })
+      const firstBlock = result?.context.content[0]
+      expect(firstBlock?.type).toBe('text')
+      expect(firstBlock?.type === 'text' ? firstBlock.text.includes('reconciled rule') : false).toBe(true)
+    } finally {
+      vi.unstubAllEnvs()
+      await ctx.fiber.dispose()
+      await rm(dirname(root), { recursive: true, force: true })
+      await rm(dirname(agents), { recursive: true, force: true })
     }
   })
 

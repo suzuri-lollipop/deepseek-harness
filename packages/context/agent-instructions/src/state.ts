@@ -16,6 +16,7 @@ import {
   descendantDirsBetween,
   findProjectRoot,
   instructionFileKey,
+  listAgentsRulesFileNames,
   probeScopeInstruction,
   readScopeInstruction,
   relativeDisplay,
@@ -25,6 +26,7 @@ import {
   type LoadedInstructionFile,
 } from './files.ts'
 import {
+  AGENTS_GLOBAL_RULES_DIRECTORY,
   candidateScopeKey,
   decodeScopeKey,
   instructionCandidateGroup,
@@ -300,6 +302,9 @@ export async function reconcileInstructionContext(
     addDirScopes(target, relativeScope(projectRoot, dir))
   }
   for (const directory of USER_GLOBAL_DIRECTORIES) baselineScopes.add(candidateScopeKey(directory, USER_GLOBAL_FILE))
+  for (const name of await listAgentsRulesFileNames(resolved.agentsHome, fileSystem, options.signal)) {
+    baselineScopes.add(candidateScopeKey(AGENTS_GLOBAL_RULES_DIRECTORY, name))
+  }
   for (const homeFile of options.executionHost?.homeFiles ?? []) baselineScopes.add(instructionScopeKey(homeFile))
   for (const dir of ancestorChain(projectRoot, cwd)) addProjectScopes(baselineScopes, dir)
   if (options.includeBaselineScopes) {
@@ -316,8 +321,11 @@ export async function reconcileInstructionContext(
   for (const scope of effective.keys()) {
     if (!options.includeBaselineScopes && baselineScopes.has(scope)) continue
     const { directory } = decodeScopeKey(scope)
-    if (inUserGlobalChain(directory)) scopes.add(candidateScopeKey(directory, USER_GLOBAL_FILE))
-    else addDirScopes(scopes, directory)
+    if (inUserGlobalChain(directory)) {
+      // A rule file keeps its own scope; the fixed user-global file does not.
+      if (directory === AGENTS_GLOBAL_RULES_DIRECTORY) scopes.add(scope)
+      else scopes.add(candidateScopeKey(directory, USER_GLOBAL_FILE))
+    } else addDirScopes(scopes, directory)
   }
   for (const touchedPath of options.touchedPaths) {
     for (const dir of descendantDirsBetween(cwd, touchedPath)) addProjectScopes(scopes, dir)

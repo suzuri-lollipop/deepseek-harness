@@ -279,5 +279,11 @@ export function snapshotFileSystem(
       }
       return Promise.resolve(singleChunk(entry.content))
     },
+    listDir(target, signal) {
+      // Snapshot entries hold files only, never a directory listing; a
+      // user-global listing (such as the shared agents root's `rules/`)
+      // reads through the fallback provider. Without one, no entries are known.
+      return fallback === undefined ? Promise.resolve([]) : fallback.listDir(target, signal)
+    },
   }
 }

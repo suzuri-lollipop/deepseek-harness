@@ -5,7 +5,7 @@
  */
 
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path'
 import type { FileSystem, FsInfo, FsTarget, FsVersion } from '@deepseek-ai/dsh-fs'
 import { AGENTS_HOME_DIR_NAME, DSH_HOME_DIR_NAME, agentsHomeDisplay, dshHomeDisplay } from '@deepseek-ai/dsh-home-paths'
@@ -14,6 +14,7 @@ import { resolveConfig, resolveDiscoveryConfig, type ResolvedConfig, type Resolv
 import { trimmedInstructionDigest } from './digest.ts'
 import {
   AGENTS_GLOBAL_DIRECTORY,
+  AGENTS_GLOBAL_RULES_DIRECTORY,
   decodeScopeKey,
   displayPathFunctions,
   escapeProjectDisplayPath,
@@ -53,7 +54,7 @@ interface DiscoveredInstructionFile extends InstructionFile {
  * Provider operations that instruction discovery reads through: `ctx.fs` for the host's files, or the files of the
  * checkout the Session's tool calls target.
  */
-export type InstructionFileSystem = Pick<FileSystem, 'resolve' | 'stat' | 'streamText'>
+export type InstructionFileSystem = Pick<FileSystem, 'resolve' | 'stat' | 'streamText' | 'listDir'>
 
 /** Provider metadata for a probed scope candidate before its content is read. */
 export interface ProbedInstructionFile extends InstructionFile {
@@ -114,6 +115,50 @@ export function instructionFileKey(absolutePath: string, host: string | undefine
 export function executionHostHomeFiles(home: string, platform: string): string[] {
   const path = platform === 'win32' ? win32 : posix
   return [DSH_HOME_DIR_NAME, AGENTS_HOME_DIR_NAME].map(root => path.join(home, root, USER_GLOBAL_FILE))
+}
+
+/** Directory name, under the shared agents root, holding user-global rule files. */
+export const AGENTS_RULES_DIRECTORY_NAME = 'rules'
+
+/** Extension of a user-global rule file under {@link AGENTS_RULES_DIRECTORY_NAME}. */
+export const AGENTS_RULES_EXTENSION = '.md'
+
+/**
+ * List the Markdown file names directly under `<agentsHome>/rules`, in
+ * deterministic name order. Only names are returned: callers probe each
+ * candidate so a symlink to a regular file loads and a non-file entry is
+ * absent. An absent or unreadable directory yields no names.
+ * @param agentsHome - resolved shared agents root.
+ * @param fileSystem - provider to list through; undefined reads the host filesystem.
+ * @param signal - cancellation for provider probes.
+ * @returns sorted Markdown file names directly under the rules directory.
+ */
+export async function listAgentsRulesFileNames(
+  agentsHome: string,
+  fileSystem?: InstructionFileSystem,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const rulesDir = join(agentsHome, AGENTS_RULES_DIRECTORY_NAME)
+  let names: string[]
+  if (fileSystem === undefined) {
+    try {
+      const entries = await readdir(rulesDir, { withFileTypes: true })
+      names = entries.filter(entry => entry.name.endsWith(AGENTS_RULES_EXTENSION)).map(entry => entry.name)
+    } catch {
+      return []
+    }
+  } else {
+    try {
+      const target = await fileSystem.resolve(rulesDir, signalOptions(signal))
+      signal?.throwIfAborted()
+      const entries = await fileSystem.listDir(target, signal)
+      names = entries.filter(entry => entry.name.endsWith(AGENTS_RULES_EXTENSION)).map(entry => entry.name)
+    } catch {
+      signal?.throwIfAborted()
+      return []
+    }
+  }
+  return [...new Set(names)].sort()
 }
 
 interface UserGlobalRoot {
@@ -371,6 +416,27 @@ async function allExistingInstructionFiles(
   return found
 }
 
+async function allExistingAgentsRulesFiles(
+  agentsHome: string,
+  display: string,
+  fileSystem?: InstructionFileSystem,
+  signal?: AbortSignal,
+): Promise<DiscoveredInstructionFile[]> {
+  const found: DiscoveredInstructionFile[] = []
+  for (const name of await listAgentsRulesFileNames(agentsHome, fileSystem, signal)) {
+    const path = join(agentsHome, AGENTS_RULES_DIRECTORY_NAME, name)
+    const probe = await statFile(path, fileSystem, signal)
+    if (probe.kind !== 'present') continue
+    found.push({
+      absolutePath: path,
+      displayPath: `${display}/${AGENTS_RULES_DIRECTORY_NAME}/${name}`,
+      ...probe.info,
+      ...fileSystem === undefined ? {} : { fileSystem },
+    })
+  }
+  return found
+}
+
 async function discoverInstructionFiles(
   options: DiscoverOptions & { executionHost?: ExecutionHostFiles | undefined },
   fileSystem?: InstructionFileSystem,
@@ -420,6 +486,15 @@ async function discoverInstructionFiles(
       /* v8 ignore next 2 -- StatFileProbe is closed; this arm only makes adding a kind a compile error. */
       default:
         assertNever(probe, 'StatFileProbe')
+    }
+  }
+
+  // This machine's shared-agents `rules/` files follow its `AGENTS.md`, in
+  // name order; they read through the user-global provider, not the checkout.
+  const agentsRoot = userGlobalRoots(config).find(root => root.directory === AGENTS_GLOBAL_DIRECTORY)
+  if (agentsRoot !== undefined) {
+    for (const file of await allExistingAgentsRulesFiles(agentsRoot.home, agentsRoot.display, fileSystem, options.signal)) {
+      addFile(file, undefined)
     }
   }
 
@@ -611,6 +686,13 @@ export function scopeInstructionFile(
   if (isExecutionHostHomeDirectory(directory)) {
     const absolutePath = displayPathFunctions(directory).join(directory, candidateName)
     return { absolutePath, displayPath: absolutePath }
+  }
+  if (directory === AGENTS_GLOBAL_RULES_DIRECTORY) {
+    const absolutePath = join(resolved.agentsHome, AGENTS_RULES_DIRECTORY_NAME, candidateName)
+    return {
+      absolutePath,
+      displayPath: `${agentsHomeDisplay(resolved.agentsHome)}/${AGENTS_RULES_DIRECTORY_NAME}/${candidateName}`,
+    }
   }
   const globalRoot = userGlobalRoots(resolved).find(root => root.directory === directory)
   const dir = globalRoot?.home ?? (directory === '.' ? projectRoot : join(projectRoot, directory))

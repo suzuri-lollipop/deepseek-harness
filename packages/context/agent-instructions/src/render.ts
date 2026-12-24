@@ -133,6 +133,15 @@ export const AGENTS_GLOBAL_DIRECTORY = 'agents-global'
 export const USER_GLOBAL_DIRECTORIES = [USER_GLOBAL_DIRECTORY, AGENTS_GLOBAL_DIRECTORY] as const
 
 /**
+ * Scope directory for the Markdown files directly under `rules/` in the shared
+ * agents root. It is a distinct scope from {@link AGENTS_GLOBAL_DIRECTORY} so
+ * each rule file keeps its own reconciliation key, while
+ * {@link instructionCandidateGroup} still deduplicates it with the
+ * user-global chain.
+ */
+export const AGENTS_GLOBAL_RULES_DIRECTORY = `${AGENTS_GLOBAL_DIRECTORY}/rules` as const
+
+/**
  * File name of the user-global instruction file under each user-global root.
  * Discovery (`<root>/<name>`) and reconciliation (the user-global scope key's
  * candidate component) both key on this name, so it lives in one place: were the
@@ -164,7 +173,23 @@ export function scopeForDisplayPath(displayPath: string): string {
     || displayPath === `$${DSH_HOME_ENV}/${USER_GLOBAL_FILE}`) return USER_GLOBAL_DIRECTORY
   if (displayPath === `${DEFAULT_AGENTS_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
     || displayPath === `$${AGENTS_HOME_ENV}/${USER_GLOBAL_FILE}`) return AGENTS_GLOBAL_DIRECTORY
+  for (const root of [`${DEFAULT_AGENTS_HOME_DISPLAY}/rules`, `$${AGENTS_HOME_ENV}/rules`]) {
+    if (displayPath.startsWith(`${root}/`)) {
+      const fileName = displayPath.slice(root.length + 1)
+      if (fileName.length > 0 && !/[\\/]/.test(fileName)) return AGENTS_GLOBAL_RULES_DIRECTORY
+    }
+  }
   return displayPathFunctions(displayPath).dirname(displayPath)
+}
+
+/**
+ * Whether a decoded scope directory is the shared agents root's `rules/`
+ * directory.
+ * @param directory - `user-global`, `agents-global`, `agents-global/rules`, `.`, a project-relative directory, or an absolute directory.
+ * @returns true only for the `rules/` scope under the shared agents root.
+ */
+export function isAgentsGlobalRulesDirectory(directory: string): boolean {
+  return directory === AGENTS_GLOBAL_RULES_DIRECTORY
 }
 
 /**
@@ -174,6 +199,7 @@ export function scopeForDisplayPath(displayPath: string): string {
  */
 export function isUserGlobalDirectory(directory: string): boolean {
   return directory === USER_GLOBAL_DIRECTORY || directory === AGENTS_GLOBAL_DIRECTORY
+    || directory === AGENTS_GLOBAL_RULES_DIRECTORY
 }
 
 /**
