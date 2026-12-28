@@ -24,14 +24,44 @@ export class ValidationError extends TypeError {
    *
    * @param issues — the standard-schema issues, one message line each.
    */
-  constructor(issues: readonly StandardSchemaV1.Issue[]) {
+  constructor(public issues: readonly StandardSchemaV1.Issue[]) {
     super(`invalid config:\n` + issues.map(issue => {
-      if (issue.path) {
-        return `  - ${issue.message} (at ${issue.path.join('.')})`
+      if (issue.path?.length) {
+        return `  - ${issue.message} (at ${ValidationError.formatPath(issue.path)})`
       } else {
         return `  - ${issue.message}`
       }
     }).join('\n'))
+  }
+
+  /**
+   * Test whether a value is a config `ValidationError`, including one from another copy of Cordis.
+   *
+   * @param error — the value to test.
+   * @returns `true` if `error` carries the global validation-error brand.
+   */
+  static is(error: unknown): error is ValidationError {
+    return !!error?.[kValidationError]
+  }
+
+  /**
+   * Convert an issue path to plain property keys.
+   *
+   * @param path — the standard-schema issue path; segments may be `{ key }` objects.
+   * @returns the property keys, or an empty array when the issue has no path.
+   */
+  static normalizePath(path: StandardSchemaV1.Issue['path'] = []) {
+    return path.map(segment => typeof segment === 'object' ? segment.key : segment)
+  }
+
+  /**
+   * Format an issue path as a dotted string.
+   *
+   * @param path — the standard-schema issue path.
+   * @returns the keys joined with `.`.
+   */
+  static formatPath(path: StandardSchemaV1.Issue['path']) {
+    return ValidationError.normalizePath(path).map(String).join('.')
   }
 }
 
@@ -105,6 +135,11 @@ interface EffectRunner<T> {
   execute: () => any
   collect: (dispose: Disposable) => void
   getOuterStack: () => string[]
+}
+
+interface Execution {
+  controller?: AbortController
+  tasks: Set<Promise<unknown>>
 }
 
 // Public effect disposers remain single-shot, but structural owners and outer
@@ -206,6 +241,7 @@ export class Fiber {
   protected context: Context
 
   private _error: any
+  private _execution: Execution | undefined
   private _revision = 0
   private _configRevision = 0
   private _effectiveConfig: unknown
@@ -238,15 +274,6 @@ export class Fiber {
     if (runtime) {
       this.uid = parent.registry.counter
       this.ctx = this.context = parent.extend({ fiber: this })
-
-      const injectEntries = Object.entries(this.inject)
-      if (injectEntries.length) {
-        this.ctx[Context.intercept] = Object.create(parent[Context.intercept])
-        for (const [name, config] of injectEntries) {
-          if (isNullable(config)) continue
-          this.ctx[Context.intercept][name] = config
-        }
-      }
 
       this._runner = {
         epoch: INACTIVE,
@@ -290,15 +317,16 @@ export class Fiber {
               return FiberState.UNLOADING
             })
           }
-          // `this.inertia` itself should never reject — both `_reload` and
-          // `_unload` swallow their own work errors via `ctx.logger.error`.
-          // If it *does* reject, the only remaining cause is the logger
-          // itself failing, which we can't recover from in this exact spot
-          // (calling the logger again is what just failed). Let the
-          // rejection propagate; process-level crash is the honest outcome.
+          // `inertia` never rejects: `_reload` and `_unload` both log their
+          // own work errors. A rejection here would mean the logger itself
+          // failed, so let it propagate.
           while (this.inertia) {
             await this.inertia
           }
+          // `_setEpoch()` above returns early for a fiber that was not ACTIVE,
+          // so the cached state is not refreshed. Re-derive it now that
+          // `uid` is null; the empty callback falls through to `_getState()`.
+          this._updateState(() => {})
         }
       }, 'ctx.plugin()')
 
@@ -357,6 +385,36 @@ export class Fiber {
   assertActive() {
     if (this.uid !== null) return
     throw new CordisError('INACTIVE_EFFECT')
+  }
+
+  private get _isRunning() {
+    return this.uid !== null && (this.state === FiberState.LOADING || this.state === FiberState.ACTIVE)
+  }
+
+  /**
+   * Abort signal for this fiber, aborted when the fiber starts unloading.
+   */
+  get signal(): AbortSignal {
+    const fiber = this.ctx.fiber
+    if (!fiber._isRunning) return AbortSignal.abort()
+    const execution = fiber._execution ??= { tasks: new Set() }
+    return (execution.controller ??= new AbortController()).signal
+  }
+
+  /**
+   * Run `callback` as an active task on this fiber, delaying effect disposal during unloading until the task settles.
+   *
+   * @param callback — the task body, invoked immediately.
+   * @returns a promise for the task's result.
+   * @throws {CordisError} `INACTIVE_EFFECT` when the fiber is not running.
+   */
+  task<T>(callback: () => Awaitable<T>): Promise<T> {
+    const fiber = this.ctx.fiber
+    if (!fiber._isRunning) throw new CordisError('INACTIVE_EFFECT')
+    const execution = fiber._execution ??= { tasks: new Set() }
+    const promise = Promise.resolve(callback()).finally(() => execution.tasks.delete(promise))
+    execution.tasks.add(promise)
+    return promise
   }
 
   private _execute<T>(runner: EffectRunner<T>) {
@@ -710,6 +768,13 @@ export class Fiber {
   }
 
   private async _unload() {
+    // A task callback may start unloading synchronously. Yield once before
+    // capturing the execution so its task is registered when the set is awaited.
+    if (this._execution) await Promise.resolve()
+    const execution = this._execution
+    this._execution = undefined
+    // Aborted after the transition completes, so that abort listeners may change the state.
+    execution?.controller?.abort()
     // Dependents are notified when this fiber leaves ACTIVE, but may still
     // access its services during their own teardown, so the effects of this
     // fiber are only disposed after every dependent has unloaded.
@@ -717,6 +782,9 @@ export class Fiber {
       await new Promise<void>((resolve) => this._release = resolve)
     }
     this._release = undefined
+    // Tasks may still use the effects and required services of this fiber.
+    // No task is registered once the fiber stops running, so the set only shrinks.
+    if (execution) await Promise.allSettled(execution.tasks)
     await Promise.all(this._disposables.clear().map(async (dispose) => {
       try {
         await composeError(async (info) => {

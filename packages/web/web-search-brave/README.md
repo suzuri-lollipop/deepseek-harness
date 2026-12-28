@@ -108,7 +108,7 @@ Read these pages when the package-level contract is not enough. They move from t
 - [dsh-web](../web/README.md) — the web service this provider registers into.
 - [dsh-tool-web](../tool-web/README.md) — the model-facing `web_search` tool that renders this provider's sources.
 - [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-search-brave) — every accepted config field and its source declaration.
-- [Web capability seam decision](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.md) — why search and fetch share one provider-selection service.
+- [Web capability seam decision](../../../.agents/notes/archived/architecture/2026-06-24-web-capability-seam.md) — why search and fetch share one provider-selection service.
 
 -----
 
@@ -129,7 +129,7 @@ No direct invalidation; the named consumer owns any request-prefix changes.
 These limits define when the provider is a poor fit. They are current package constraints.
 
 - **20 results per query is the hard ceiling** — Brave rejects larger `count`, and the seam cannot paginate a search, so a wider source set needs several queries.
-- **Only `count`/`country`/`search_lang` are exposed** — Brave's freshness window, offset, safesearch, and Goggles controls wait on provider-neutral service fields ([seam Agent Note](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.md)).
+- **Only `count`/`country`/`search_lang` are exposed** — Brave's freshness window, offset, safesearch, and Goggles controls wait on provider-neutral service fields ([seam Agent Note](../../../.agents/notes/archived/architecture/2026-06-24-web-capability-seam.md)).
 - **Settings edits need a mounted settings provider** — without `dsh-settings`, only the composition entry and launch environment configure this provider.
 
 <a id="dev-note"></a>

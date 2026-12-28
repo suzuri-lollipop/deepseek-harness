@@ -28,7 +28,7 @@ web seam 此前有三个搜索后端——DeepSeek 原生检索、Exa 与 Perple
 
 ## Related records
 
-[Web 能力 seam 决策](../architecture/2026-06-24-web-capability-seam.zh.md)拥有本提供方所实现的共享契约——其提供方列表以"例如"措辞，因此新增后端既不修订也不取代它。[默认 Web 搜索记录](../../archived/feature/2026-07-31-web-default-search.md)继续拥有组合包默认固定的提供方；本文不改变任何默认值。
+[Web 能力 seam 决策](../../archived/architecture/2026-06-24-web-capability-seam.md)拥有本提供方所实现的共享契约——其提供方列表以"例如"措辞，因此新增后端既不修订也不取代它。[默认 Web 搜索记录](../../archived/feature/2026-07-31-web-default-search.md)继续拥有组合包默认固定的提供方；本文不改变任何默认值。
 
 ## Consequences
 

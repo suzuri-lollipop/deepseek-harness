@@ -2,19 +2,29 @@ import { describe, expect, it } from 'vitest'
 import type {
   SessionListState, SessionProjectionMap, SessionSummary,
 } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type {
-  SessionPendingInteraction, SessionStatus, SessionStatusSnapshot,
-} from '@deepseek-ai/dsh-client-ui-session/client'
+import type { EnvironmentId, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { SessionProjectionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import {
   type ArchivedFilter,
-  deriveFlat, deriveGroups, deriveSearchResults, orderByRecency, owningGroupKey, owningParentFolder,
-  pinCurrentBlank, reconcileManualOrder, sessionMemberIds, visibleSessionIds, workspaceLabel, UNGROUPED_KEY,
+  currentRowSessionId, deriveFlat, deriveGroups, deriveSearchResults, matchSessionMetadata, orderByRecency, owningGroupKey,
+  sessionSearchIndex,
+  owningParentFolder, pinCurrentBlank, reconcileManualOrder, sessionMemberIds, visibleSessionIds, workspaceLabel, UNGROUPED_KEY,
 } from '../src/client/tree.ts'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
+
+type SearchArgs = Parameters<typeof deriveSearchResults>
+/** Sidebar search as the component runs it: build the list's index, then search it. */
+function searchResults(
+  sessions: SessionListState, workspaces: readonly WorkspaceView[], query: string, archivedIds: readonly SessionId[],
+  archivedFilter: ArchivedFilter, statuses: SearchArgs[1], content: SearchArgs[2], limit: number,
+): ReturnType<typeof deriveSearchResults> {
+  const index = sessionSearchIndex(sessions, workspaces, archivedIds, archivedFilter)
+  return deriveSearchResults(matchSessionMetadata(index, query), statuses, content, limit)
+}
 
 const sid = (id: string) => id as SessionId
 const wid = (id: string) => id as WorkspaceId
@@ -75,7 +85,7 @@ const branchedList = (
   }
 }
 const workspace = (id: string, sessionIds: string[], title = id): WorkspaceView => ({
-  workspaceId: wid(id), path: `/projects/${id}`, title,
+  workspaceId: wid(id), defaultEnvironmentId: `env-${id}` as EnvironmentId, path: `/projects/${id}`, title,
   sessionIds: sessionIds.map(sid), createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
 })
 const view = (expandedGroups: readonly string[] = [], ungroupedOrder?: readonly string[]) => ({
@@ -87,7 +97,7 @@ const noAttention: SessionStatusSnapshot = new Map()
 const status = (
   pendingInteraction: SessionPendingInteraction | undefined,
   overrides: Partial<SessionStatus> = {},
-): SessionStatus => ({ running: undefined, pendingInteraction, completionUnread: false, ...overrides })
+): SessionStatus => ({ running: undefined, pendingInteraction, completionUnread: false, completionFailed: false, ...overrides })
 const archived = (...ids: string[]): readonly SessionId[] => ids.map(sid)
 const rowState = (options: {
   pinned?: readonly string[]
@@ -105,6 +115,28 @@ describe('owningGroupKey', () => {
     const workspaces = [workspace('first', ['owned'])]
     expect(owningGroupKey(workspaces, sid('owned'))).toBe('first')
     expect(owningGroupKey(workspaces, sid('loose'))).toBe(UNGROUPED_KEY)
+  })
+})
+
+describe('currentRowSessionId', () => {
+  const sub = (id: string, parentId: string): SessionSummary => ({ ...summary(id, 0), origin: 'subagent', parentId: sid(parentId) })
+
+  it('resolves a viewed subagent Session to its nearest non-subagent ancestor', () => {
+    const sessions = list(summary('root', 1), sub('child', 'root'), sub('grandchild', 'child'))
+    expect(currentRowSessionId(sessions)).toBeUndefined()
+    expect(currentRowSessionId(withMain(sessions, sid('root')))).toBe('root')
+    expect(currentRowSessionId(withMain(sessions, sid('grandchild')))).toBe('root')
+  })
+
+  it('resolves a viewed side conversation through side and subagent sources to the main conversation', () => {
+    const side = (id: string, parentId: string): SessionSummary => ({ ...summary(id, 0), origin: 'side', parentId: sid(parentId) })
+    const sessions = list(summary('root', 1), side('side', 'root'), sub('agent', 'side'), side('nested', 'agent'))
+    expect(currentRowSessionId(withMain(sessions, sid('nested')))).toBe('root')
+  })
+
+  it('stops at an absent parent or a lineage cycle', () => {
+    expect(currentRowSessionId(withMain(list(sub('orphan', 'missing')), sid('orphan')))).toBe('orphan')
+    expect(currentRowSessionId(withMain(list(sub('a', 'b'), sub('b', 'a')), sid('a')))).toBe('a')
   })
 })
 
@@ -336,6 +368,20 @@ describe('deriveGroups', () => {
     expect(strayGroups.map(group => group.key)).toEqual(['first'])
   })
 
+  it('matches titles fuzzily and orders local results by match, then recency', () => {
+    const newer = { ...summary('newer', 3), title: 'Weekly sync notes' }
+    const older = { ...summary('older', 2), title: 'Sync dashboard' }
+    const other = { ...summary('other', 4), title: 'Unrelated' }
+    const sessions = list(newer, older, other)
+    const search = (query: string) => searchResults(
+      sessions, [workspace('first', ['newer', 'older', 'other'])], query, noArchive, 'default',
+      noAttention, { items: [], hasMore: false }, 10,
+    ).items.map(item => item.id)
+    expect(search('sync')).toEqual([older.id, newer.id])
+    expect(search('wksn')).toEqual([newer.id])
+    expect(search('zzz')).toEqual([])
+  })
+
   it('projects the completion reminder into session and search rows (absent = false)', () => {
     const done = summary('done', 3)
     const plain = summary('plain', 2)
@@ -350,11 +396,23 @@ describe('deriveGroups', () => {
     expect(plainNode.completed).toBe(false)
     expect(deriveFlat(sessions, visibleSessionIds(sessions, noArchive, 'default'), noRows, statuses)
       .find(node => node.id === done.id)!.completed).toBe(true)
-    const search = deriveSearchResults(
+    const search = searchResults(
       sessions, [workspace('first', ['done', 'plain'])], 'done', noArchive, 'default',
       statuses, { items: [], hasMore: false }, 10,
     )
     expect(search.items[0]?.completed).toBe(true)
+  })
+
+  it.each([true, false])('shows failed completion only while unread=%s in session and search rows', (unread) => {
+    const failed = summary('failed', 3)
+    const sessions = list(failed)
+    const statuses: SessionStatusSnapshot = new Map([[failed.id, status(undefined, {
+      completionUnread: unread, completionFailed: unread,
+    })]])
+    const rows = deriveFlat(sessions, visibleSessionIds(sessions, noArchive, 'default'), noRows, statuses)
+    expect(rows[0]).toMatchObject({ completed: unread, failed: unread })
+    const search = searchResults(sessions, [], 'failed', noArchive, 'default', statuses, { items: [], hasMore: false }, 10)
+    expect(search.items[0]).toMatchObject({ completed: unread, failed: unread })
   })
 
   it('hides subagent-origin sessions and reads direct running counts from catalogs', () => {
@@ -396,10 +454,24 @@ describe('deriveGroups', () => {
       .map(node => [node.id, node.runningSubagentCount])).toEqual([
       [parent.id, 1], [fork.id, 1],
     ])
-    expect(deriveSearchResults(
+    expect(searchResults(
       sessions, [workspace('first', ['parent', 'fork'])], 'parent', noArchive, 'default',
       noAttention, { items: [], hasMore: false }, 10,
     ).items[0]).toMatchObject({ id: parent.id, runningSubagentCount: 1 })
+  })
+
+  it('hides side-origin sessions from groups, the flat list, and title search', () => {
+    const source = summary('source', 1)
+    const side = { ...summary('source side', 2), origin: 'side' as const }
+    const sessions = list(source, side)
+    const groups = deriveGroups(sessions, [workspace('first', ['source', 'source side'])], noRows, noAttention, view(['first']))
+
+    expect(groups[0]!.sessions.map(node => node.id)).toEqual([source.id])
+    expect(groups[0]!.sessionCount).toBe(1)
+    expect(deriveFlat(sessions, visibleSessionIds(sessions, noArchive, 'default'), noRows, noAttention)
+      .map(node => node.id)).toEqual([source.id])
+    expect(searchResults(sessions, [], 'source', noArchive, 'default', noAttention, { items: [], hasMore: false }, 10)
+      .items.map(item => item.id)).toEqual([source.id])
   })
 
   it('uses current child status only for members of the direct parent catalog', () => {
@@ -421,7 +493,7 @@ describe('deriveGroups', () => {
     const counts = (snapshot: SessionStatusSnapshot) => [
       deriveGroups(sessions, [workspace('first', ['parent'])], noRows, snapshot, view(['first']))[0]!.sessions[0]!.runningSubagentCount,
       deriveFlat(sessions, [parent.id], noRows, snapshot)[0]!.runningSubagentCount,
-      deriveSearchResults(sessions, [], 'parent', noArchive, 'default', snapshot, { items: [], hasMore: false }, 10).items[0]!.runningSubagentCount,
+      searchResults(sessions, [], 'parent', noArchive, 'default', snapshot, { items: [], hasMore: false }, 10).items[0]!.runningSubagentCount,
     ]
     expect(counts(statuses)).toEqual([1, 1, 1])
     statuses.set(child.id, status(undefined, { running: false }))
@@ -635,14 +707,14 @@ describe('deriveSearchResults archive filtering', () => {
     hit.title = hit.displayTitle = 'Needle row'
     const gone = summary('gone', 1)
     gone.title = gone.displayTitle = 'Needle archived'
-    const result = deriveSearchResults(
+    const result = searchResults(
       list(hit, gone),
       [],
       'needle',
       archived('gone'),
       'default',
       noAttention,
-      { items: [{ sessionId: gone.id, snippet: 'needle body' }], hasMore: false },
+      { items: [{ sessionId: gone.id, field: 'response', snippet: 'needle body', highlights: [] }], hasMore: false },
       10,
     )
     expect(result.items.map(item => item.id)).toEqual([hit.id])
@@ -651,7 +723,7 @@ describe('deriveSearchResults archive filtering', () => {
   it('matches archived sessions and flags them while the view shows them', () => {
     const gone = summary('gone', 1)
     gone.title = gone.displayTitle = 'Needle archived'
-    const result = deriveSearchResults(
+    const result = searchResults(
       list(gone), [], 'needle', archived('gone'), 'show', noAttention, { items: [], hasMore: false }, 10,
     )
     expect(result.items.map(item => [item.id, item.archived])).toEqual([[gone.id, true]])
@@ -662,7 +734,7 @@ describe('deriveSearchResults archive filtering', () => {
     hit.title = hit.displayTitle = 'Needle row'
     const gone = summary('gone', 1)
     gone.title = gone.displayTitle = 'Needle archived'
-    const result = deriveSearchResults(
+    const result = searchResults(
       list(hit, gone), [], 'needle', archived('gone'), 'only', noAttention, { items: [], hasMore: false }, 10,
     )
     expect(result.items.map(item => [item.id, item.archived])).toEqual([[gone.id, true]])
@@ -675,7 +747,7 @@ describe('deriveSearchResults branch marks', () => {
     source.title = source.displayTitle = 'Needle source'
     const branch = summary('my-branch', 2)
     branch.title = branch.displayTitle = 'Needle branch'
-    const result = deriveSearchResults(
+    const result = searchResults(
       branchedList([source, branch], branch.id, { sourceSessionId: source.id }),
       [workspace('first', ['shared', 'my-branch'])],
       'needle',
@@ -690,14 +762,102 @@ describe('deriveSearchResults branch marks', () => {
 })
 
 describe('deriveSearchResults', () => {
-  it('merges local title/Workspace matches before ranked content hits and enriches duplicates', () => {
+  it('updates the previous index to the same results as a fresh one', () => {
+    const first = { ...summary('first', 1), title: 'Weekly sync notes' }
+    const second = { ...summary('second', 2), title: 'Sync dashboard' }
+    const before = list(first, second)
+    const previous = sessionSearchIndex(before, [], noArchive, 'default')
+    previous.text.search('sync')
+    // A republish rebuilds every summary object; one title changes and one Session is new.
+    const after = list({ ...first, title: 'Weekly planning' }, { ...second }, { ...summary('third', 3), title: 'Sync retro' })
+    const updated = sessionSearchIndex(after, [], noArchive, 'default', previous)
+    const fresh = sessionSearchIndex(after, [], noArchive, 'default')
+    for (const query of ['sync', 'wkpl', 'retro']) {
+      expect(updated.text.search(query).map(row => row.id)).toEqual(fresh.text.search(query).map(row => row.id))
+    }
+    expect(updated.text.search('sync').map(row => row.id)).toEqual([sid('third'), sid('second')])
+  })
+
+  it('reuses local ranks across pages and stops after the first extra fuzzy row', () => {
+    const rows = ['PR #1', 'PR #2', 'PR #3'].map((title, i) => ({ ...summary(`id-${i}`, i), title, displayTitle: title }))
+    const local = matchSessionMetadata(sessionSearchIndex(list(...rows), [], noArchive, 'default'), 'PR#')
+    const content = { items: [], hasMore: false }
+    const first = deriveSearchResults(local, noAttention, content, 1)
+    expect(first.hasMore).toBe(true)
+    expect(first.items.map(item => item.title)).toEqual(['PR #3'])
+    const all = deriveSearchResults(local, noAttention, content, 3)
+    expect(all.hasMore).toBe(false)
+    expect(all.items.map(item => item.title)).toEqual(['PR #3', 'PR #2', 'PR #1'])
+  })
+
+  it('puts literal PR# content ahead of spaced fuzzy titles under the merged limit', () => {
+    const exact = summary('exact', 1)
+    exact.title = exact.displayTitle = 'PR#123'
+    const fuzzy = summary('fuzzy', 2)
+    fuzzy.title = fuzzy.displayTitle = 'PR #234'
+    const body = summary('body', 3)
+    const result = searchResults(list(fuzzy, exact, body), [], 'PR#', noArchive, 'default', noAttention, {
+      items: [{ sessionId: body.id, field: 'prompt', snippet: 'review PR#345', highlights: [] }], hasMore: false,
+    }, 2)
+    expect(result.items.map(item => item.id)).toEqual([exact.id, body.id])
+    expect(result.hasMore).toBe(true)
+  })
+
+  it('leads with phrase and whole-word titles and puts inside-word titles after the Host hits', () => {
+    const titles = {
+      inside: 'missingDescription field', phrase: 'Missing script: desktop:dev', words: 'script that was missing', body: 'Startup error',
+    }
+    const rows = Object.entries(titles).map(([id, title], i) => ({ ...summary(id, i + 1), title, displayTitle: title }))
+    const result = searchResults(list(...rows), [], 'missing script', noArchive, 'default', noAttention, {
+      items: [{ sessionId: sid('body'), field: 'prompt', snippet: 'ERR_PNPM_NO_SCRIPT Missing script', highlights: [] }],
+      hasMore: false,
+    }, 10)
+    expect(result.items.map(item => item.id)).toEqual([sid('phrase'), sid('words'), sid('body'), sid('inside')])
+  })
+
+  it('treats adjacent CJK terms as a phrase and scattered CJK terms as partial', () => {
+    const titles = { scattered: '搜索无命中时侧栏显示结果', adjacent: '会话搜索结果排序方式', single: '搜索设置' }
+    const rows = Object.entries(titles).map(([id, title], i) => ({ ...summary(id, i + 1), title, displayTitle: title }))
+    const index = sessionSearchIndex(list(...rows), [], noArchive, 'default')
+    const pair = matchSessionMetadata(index, '搜索 结果')
+    expect([pair?.literal, pair?.partial].map(group => group?.map(row => row.id))).toEqual([[sid('adjacent')], [sid('scattered')]])
+  })
+
+  it('leads with a one-word query only where it is a whole word', () => {
+    const titles = { inside: 'Prefetch scripts', word: 'Fetch retry', body: 'Startup error' }
+    const rows = Object.entries(titles).map(([id, title], i) => ({ ...summary(id, i + 1), title, displayTitle: title }))
+    const result = searchResults(list(...rows), [], 'fetch', noArchive, 'default', noAttention, {
+      items: [{ sessionId: sid('body'), field: 'prompt', snippet: 'fetch failed', highlights: [] }], hasMore: false,
+    }, 10)
+    expect(result.items.map(item => item.id)).toEqual([sid('word'), sid('body'), sid('inside')])
+  })
+
+  it('classifies accented and full-width titles on the folded text the index matched', () => {
+    const titles = { accented: 'Café notes', wide: 'abc report', body: 'Startup error' }
+    const rows = Object.entries(titles).map(([id, title], i) => ({ ...summary(id, i + 1), title, displayTitle: title }))
+    const host = { items: [{ sessionId: sid('body'), field: 'prompt' as const, snippet: 'cafe notes abc', highlights: [] }], hasMore: false }
+    const order = (query: string) => searchResults(list(...rows), [], query, noArchive, 'default', noAttention, host, 10)
+      .items.map(item => item.id)
+    expect(order('cafe notes')).toEqual([sid('accented'), sid('body')])
+    expect(order('ＡＢＣ')).toEqual([sid('wide'), sid('body')])
+  })
+
+  it('ranks every row a query of only combining marks returns after the Host hits', () => {
+    const rows = [{ ...summary('title', 1), title: 'Notes', displayTitle: 'Notes' }, summary('body', 2)]
+    const result = searchResults(list(...rows), [], '\u0301', noArchive, 'default', noAttention, {
+      items: [{ sessionId: sid('body'), field: 'prompt', snippet: 'notes', highlights: [] }], hasMore: false,
+    }, 10)
+    expect(result.items.map(item => item.id)).toEqual([sid('body'), sid('title')])
+  })
+
+  it('keeps the first body excerpt even when local metadata matches', () => {
     const titleHit = summary('title-hit', 30, '/projects/a')
     titleHit.title = titleHit.displayTitle = 'Needle title'
     const workspaceHit = summary('workspace-hit', 20, '/projects/b')
     workspaceHit.title = workspaceHit.displayTitle = 'Ordinary title'
     const contentHit = summary('content-hit', 10, '/projects/c')
     const sessions = list(titleHit, workspaceHit, contentHit)
-    const result = deriveSearchResults(
+    const result = searchResults(
       sessions,
       [
         workspace('a', ['title-hit'], 'Alpha'),
@@ -712,10 +872,11 @@ describe('deriveSearchResults', () => {
       } as SessionPendingInteraction)]]),
       {
         items: [
-          { sessionId: contentHit.id, snippet: 'body needle excerpt' },
-          { sessionId: contentHit.id, snippet: 'ignored duplicate excerpt' },
-          { sessionId: titleHit.id, snippet: 'title session body excerpt' },
-          { sessionId: sid('unknown'), snippet: 'not in session.list' },
+          { sessionId: contentHit.id, field: 'response', snippet: 'body needle excerpt', highlights: [] },
+          { sessionId: contentHit.id, field: 'response', snippet: 'ignored duplicate excerpt', highlights: [] },
+          { sessionId: titleHit.id, field: 'response', snippet: 'title session body excerpt', highlights: [] },
+          { sessionId: workspaceHit.id, field: 'response', snippet: 'Workspace session body excerpt', highlights: [] },
+          { sessionId: sid('unknown'), field: 'response', snippet: 'not in session.list', highlights: [] },
         ],
         hasMore: false,
       },
@@ -728,21 +889,25 @@ describe('deriveSearchResults', () => {
           id: titleHit.id,
           title: 'Needle title',
           workspace: 'Alpha',
+          field: 'response', snippet: 'title session body excerpt', highlights: [],
           running: false,
           runningSubagentCount: 0,
           pendingInteraction: 'plan-review',
-          completed: false,
+          completed: false, failed: false,
           archived: false,
-          snippet: 'title session body excerpt',
+          // Search rows carry the list row facts the hover card shows.
+          blank: false, pinned: false, updatedAt: 30, cwd: '/projects/a',
         },
         {
           id: workspaceHit.id,
           title: 'Ordinary title',
           workspace: 'Needle Workspace',
+          field: 'response', snippet: 'Workspace session body excerpt', highlights: [],
           running: false,
           runningSubagentCount: 0,
-          completed: false,
+          completed: false, failed: false,
           archived: false,
+          blank: false, pinned: false, updatedAt: 20, cwd: '/projects/b',
         },
         {
           id: contentHit.id,
@@ -750,9 +915,12 @@ describe('deriveSearchResults', () => {
           workspace: 'c',
           running: false,
           runningSubagentCount: 0,
-          completed: false,
+          completed: false, failed: false,
           archived: false,
+          blank: false, pinned: false, updatedAt: 10, cwd: '/projects/c',
+          field: 'response',
           snippet: 'body needle excerpt',
+          highlights: [],
         },
       ],
       hasMore: false,
@@ -764,10 +932,28 @@ describe('deriveSearchResults', () => {
     idHit.title = idHit.displayTitle = 'Ordinary title'
     const other = summary('b7e0d4aa-session', 1)
     other.title = other.displayTitle = 'Another title'
-    const result = deriveSearchResults(
+    const result = searchResults(
       list(idHit, other), [], '9A2C71', noArchive, 'default', noAttention, { items: [], hasMore: false }, 10,
     )
     expect(result.items.map(item => [item.id, item.title])).toEqual([[idHit.id, 'Ordinary title']])
+  })
+
+  it('titles a content-only row from its match when the list has not read the Session title', () => {
+    const { title: _title, ...withoutTitle } = summary('cold', 5, '/w')
+    const untitled: SessionSummary = { ...withoutTitle, displayTitle: 'w' }
+    const titled = summary('warm', 4, '/w')
+    const content = {
+      items: [
+        { sessionId: sid('cold'), title: 'Indexed title', field: 'response' as const, snippet: 'needle', highlights: [] },
+        { sessionId: sid('warm'), title: 'Stale index title', field: 'response' as const, snippet: 'needle', highlights: [] },
+      ],
+      hasMore: false,
+    }
+    const result = searchResults(list(untitled, titled), [], 'needle', [], 'default', new Map(), content, 20)
+    expect(result.items.map(item => [item.id, item.title])).toEqual([['cold', 'Indexed title'], ['warm', 'warm']])
+    const noTitle = searchResults(list(untitled), [], 'needle', [], 'default', new Map(),
+      { items: [{ sessionId: sid('cold'), field: 'response' as const, snippet: 'needle', highlights: [] }], hasMore: false }, 20)
+    expect(noTitle.items[0]?.title).toBe('')
   })
 
   it('excludes blank sessions from search regardless of query or content hits', () => {
@@ -776,7 +962,7 @@ describe('deriveSearchResults', () => {
     const sessions = list(currentBlank, staleBlank)
     // Blank placeholders never match — not their localized-display title, not
     // their id, and not even a backend content hit naming them.
-    const result = deriveSearchResults(
+    const result = searchResults(
       sessions,
       [workspace('first', ['opaque-current', 'new session stale'])],
       'new session',
@@ -785,8 +971,8 @@ describe('deriveSearchResults', () => {
       noAttention,
       {
         items: [
-          { sessionId: staleBlank.id, snippet: 'stale body' },
-          { sessionId: currentBlank.id, snippet: 'current body' },
+          { sessionId: staleBlank.id, field: 'response', snippet: 'stale body', highlights: [] },
+          { sessionId: currentBlank.id, field: 'response', snippet: 'current body', highlights: [] },
         ],
         hasMore: false,
       },
@@ -801,7 +987,7 @@ describe('deriveSearchResults', () => {
       item.title = item.displayTitle = `Needle ${String(index)}`
       return item
     })
-    const overflow = deriveSearchResults(
+    const overflow = searchResults(
       list(...rows),
       [],
       'needle',
@@ -814,19 +1000,19 @@ describe('deriveSearchResults', () => {
     expect(overflow.items).toHaveLength(3)
     expect(overflow.hasMore).toBe(true)
 
-    const backendMore = deriveSearchResults(
+    const backendMore = searchResults(
       list(summary('body', 1)),
       [],
       'needle',
       noArchive,
       'default',
       noAttention,
-      { items: [{ sessionId: sid('body'), snippet: 'needle' }], hasMore: true },
+      { items: [{ sessionId: sid('body'), field: 'response', snippet: 'needle', highlights: [] }], hasMore: true },
       3,
     )
     expect(backendMore.items).toHaveLength(1)
     expect(backendMore.hasMore).toBe(true)
-    expect(deriveSearchResults(list(), [], '  ', noArchive, 'default', noAttention, { items: [], hasMore: true }, 3))
+    expect(searchResults(list(), [], '  ', noArchive, 'default', noAttention, { items: [], hasMore: true }, 3))
       .toEqual({ items: [], hasMore: false })
   })
 })

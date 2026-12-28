@@ -9,56 +9,56 @@
   en: 7e1a8657a212c70b
   zh: afb7a8c6a3afd718
 /deepseek-ai-dsh-ptc-runtime-node/summary:
-  en: 7f80d74a7f87eb05
-  zh: 6aa31b97ac920ca6
+  en: 089b0261c5b4ebf4
+  zh: 15819a4358b752e6
 /deepseek-ai-dsh-ptc-runtime-node/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
 /deepseek-ai-dsh-ptc-runtime-node/use-this-package:
-  en: 9c742ab3175c4f80
-  zh: 5fa7d1ce9c3920d2
+  en: bcf2259d73b03b1c
+  zh: a91f2350dbe6bee9
 /deepseek-ai-dsh-ptc-runtime-node/use-this-package/configuration:
-  en: 8d42f921a1fa8e5c
-  zh: 27b79ec4ec52b3fd
+  en: 26f137c4bb59b5c6
+  zh: 970d360c223b4212
 /deepseek-ai-dsh-ptc-runtime-node/use-this-package/execution-and-results:
-  en: 2a9fa3292bf07355
-  zh: db0b5684820915eb
-/deepseek-ai-dsh-ptc-runtime-node/use-this-package/in-memory-modes:
-  en: 41c54a052af70659
-  zh: becb41300547089e
+  en: f11b5b7eaf865818
+  zh: dcf476e220f5d52a
+/deepseek-ai-dsh-ptc-runtime-node/use-this-package/scoped-repl-execution:
+  en: 8c03f6b0f2e87225
+  zh: c05a425d5deacc3e
 /deepseek-ai-dsh-ptc-runtime-node/use-this-package/deadlines-and-cancellation:
-  en: d383ec7aeab8afec
-  zh: 7c9c49e205fbbcd8
+  en: f6f5b4c39866c755
+  zh: 79601c4403da0f1c
 /deepseek-ai-dsh-ptc-runtime-node/use-this-package/failures:
-  en: 34a221d0f26b8e47
-  zh: 2fd20ac9c9953c7f
+  en: e1bd21b71247a198
+  zh: f479995b244c6715
 /deepseek-ai-dsh-ptc-runtime-node/understand-the-implementation:
-  en: 50e6cd38e298da31
-  zh: c8b252b3acf59147
+  en: d459af44a595b21a
+  zh: 314558f4247a5de5
 /deepseek-ai-dsh-ptc-runtime-node/understand-the-implementation/launch-and-control:
-  en: f27d477e3ccb10de
-  zh: 0f14a4899bae6c39
+  en: 01285f1093daa542
+  zh: 58acc1c8a9f131a3
 /deepseek-ai-dsh-ptc-runtime-node/understand-the-implementation/source-and-built-bootstraps:
-  en: b944263ce0b1d200
-  zh: c25a99f01a0d9af5
+  en: 530022e14bbbb3f7
+  zh: a67b599e151390ff
 /deepseek-ai-dsh-ptc-runtime-node/understand-the-implementation/runner-import-handling:
-  en: e2458b4653a620bb
-  zh: 4ae26bd1e6a69430
+  en: fb4db2915d1acf20
+  zh: 4398521a3cd47427
 /deepseek-ai-dsh-ptc-runtime-node/understand-the-implementation/source-map:
-  en: 2821d695aec82044
-  zh: 59e365efb152b047
+  en: 54e3416f69dfa31b
+  zh: 31bb153c0b8e68aa
 /deepseek-ai-dsh-ptc-runtime-node/further-exploration:
   en: ac2e2ae13d3f1394
   zh: 5d08b9c658fcf83a
 /deepseek-ai-dsh-ptc-runtime-node/model-experience:
-  en: 4e89db2b3ccd585a
-  zh: 461b5e1e9caaf959
+  en: 0775a88ff1aa3107
+  zh: 09e9b23333daf8e0
 /deepseek-ai-dsh-ptc-runtime-node/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: d91e7b78c0619c7e
 /deepseek-ai-dsh-ptc-runtime-node/known-limitations-and-deferred-work:
-  en: 7f688098214c7c72
-  zh: de06cbba4da172c5
+  en: 8d1611035b36bf03
+  zh: e58d4104422ad058
 /deepseek-ai-dsh-ptc-runtime-node/known-limitations-and-deferred-work/dev-note:
   en: 6373aba4e08f7205
   zh: 2a8c33d1f2839df4

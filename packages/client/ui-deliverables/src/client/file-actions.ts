@@ -2,7 +2,7 @@
 import type { PresentedOpenOutcome } from './present-open.ts'
 import type { PresentedAction } from '../presented.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** Controls on one delivered file: opening through its authorized Session event route, and saving it through the file route. */
     'deliverables.file.actions': {

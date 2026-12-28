@@ -108,7 +108,7 @@ kind: "package-reference"
 - [dsh-web](../web/README.zh.md) —— 本提供方注册进入的 web 服务。
 - [dsh-tool-web](../tool-web/README.zh.md) —— 渲染本提供方来源、面向模型的 `web_search` 工具。
 - [生成配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-search-brave) —— 每个受支持配置字段及其源声明。
-- [Web 能力 seam 决策](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md) —— 搜索与抓取为何共享一个提供方选择服务。
+- [Web 能力 seam 决策](../../../.agents/notes/archived/architecture/2026-06-24-web-capability-seam.md) —— 搜索与抓取为何共享一个提供方选择服务。
 
 -----
 
@@ -129,7 +129,7 @@ kind: "package-reference"
 这些限制界定了本提供方不适合的场景。它们是当前的包约束。
 
 - **每次查询 20 条是硬上限** —— Brave 拒绝更大的 `count`，且 seam 不能为搜索分页，更宽的来源集需要多次查询。
-- **仅暴露 `count`/`country`/`search_lang`** —— Brave 的新鲜度窗口、offset、safesearch 与 Goggles 控制等待提供方无关的服务字段（[seam Agent Note](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)）。
+- **仅暴露 `count`/`country`/`search_lang`** —— Brave 的新鲜度窗口、offset、safesearch 与 Goggles 控制等待提供方无关的服务字段（[seam Agent Note](../../../.agents/notes/archived/architecture/2026-06-24-web-capability-seam.md)）。
 - **Settings 编辑需要挂载 settings 提供方** —— 没有 `dsh-settings` 时，只有组合配置项与启动环境可为本提供方赋值。
 
 <a id="dev-note"></a>

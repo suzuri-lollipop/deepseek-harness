@@ -76,7 +76,7 @@ kind: "package-reference"
 - [dsh-client-locale](../locale/README.zh.md) —— locale 服务、语言目录与 Settings 中的语言行。
 - [dsh-client-ui-settings-general](../ui-settings-general/README.zh.md) —— 承载语言行的 Settings 分区。
 - [Web 客户端架构](../../../docs/subsystems/web-client.zh.md) —— 浏览器插件位于客户端栈的哪一层。
-- [客户端 UI 文案归 locale 所有](../../../.agents/notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.zh.md) —— 本包遵循的词典规则。
+- [客户端 UI 文案归 locale 所有](../../../.agents/notes/archived/architecture/2026-08-23-locale-owned-client-ui-copy.md) —— 本包遵循的词典规则。
 
 -----
 

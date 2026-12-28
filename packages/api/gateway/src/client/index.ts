@@ -1,6 +1,6 @@
 /**
  * Client projection of generated Typert Remote descriptors. Contributions
- * install traced `remote.<namespace>` services; no JavaScript Proxy
+ * install traced `remote:<namespace>` services; no JavaScript Proxy
  * participates in method lookup, invocation, or type exposure.
  */
 
@@ -22,6 +22,7 @@ import type {
   TypertDisposer,
   TypertRemoteContribution,
   TypertRemoteEvent,
+  TypertRemoteNamespaceMap,
 } from '@deepseek-ai/dsh-typert-protocol'
 import {
   ClientUplinkQueue,
@@ -34,7 +35,8 @@ import {
   type RemoteStreamOptions,
 } from './remote-stream.ts'
 
-export { RemoteStreamCarrierError } from './stream-client.ts'
+export { isRemoteStreamCarrierFailure, RemoteStreamCarrierError } from './stream-client.ts'
+export type { RemoteStreamCarrierFailure } from './stream-client.ts'
 export { RemoteJournalStream } from './journal-stream.ts'
 export type {
   RemoteJournalChange,
@@ -124,8 +126,13 @@ export interface RemoteHostFacts {
   readonly isLoopback: boolean
 }
 
+/** Flat Cordis service keys matching the runtime `remote:<namespace>` services. */
+type RemoteNamespaceContext = {
+  [K in keyof TypertRemoteNamespaceMap as `remote:${K & string}`]: TypertRemoteNamespaceMap[K]
+}
+
 declare module '@deepseek-ai/cordis' {
-  interface Context {
+  interface Context extends RemoteNamespaceContext {
     /** Generated Remote namespaces selected by the Client assembly. */
     remote: ClientRemote
   }
@@ -159,6 +166,7 @@ class ClientRemoteService extends Service implements ClientRemote {
     this.streams = new RemoteStreamMuxClient(
       path => connection.openWebSocket(path),
       connection.interactions === 'answer',
+      () => connection.generation.getSnapshot(),
     )
     if (connection.interactions === 'answer') {
       this.events = new ClientRemoteEvents(
@@ -237,7 +245,7 @@ class ClientRemoteService extends Service implements ClientRemote {
     uplink?: AsyncIterable<unknown>,
     noConnection = `client api: ${endpoint} has no active Connection`,
   ): AsyncIterable<unknown> {
-    const connection = this.ownerCtx.get('connection') as ConnectionHandle | undefined
+    const connection = this.ownerCtx.get('connection')
     if (connection === undefined) throw new Error(noConnection)
     const local = connection.rpc.open?.('/api', endpoint, payload, signal, uplink)
     return local === undefined
@@ -452,7 +460,7 @@ class ClientRemoteService extends Service implements ClientRemote {
     const endpoint = endpointOf(descriptor)
     if (!token.active) return withdrawn(endpoint)
     const prepared = this.prepareInvocation(descriptor, projection, token, callerCtx, values, boundIdentity)
-    const connection = this.ownerCtx.get('connection') as ConnectionHandle | undefined
+    const connection = this.ownerCtx.get('connection')
     if (connection === undefined) throw new Error(`client api: ${endpoint} has no active Connection`)
     try {
       const result = await connection.rpc.call('/api', endpoint, { args: prepared.args }, prepared.signal)
@@ -762,8 +770,8 @@ function installMethods(
 
 const REMOTE_NAMESPACE_FIELDS = new Set(['ctx', 'empty', 'invokeRemote', 'methods', 'name', 'namespace'])
 
-function remoteServiceKey(namespace: string): string {
-  return `remote.${namespace}`
+function remoteServiceKey(namespace: string): `remote:${string}` {
+  return `remote:${namespace}`
 }
 
 function endpointOf(descriptor: Pick<InvocationDescriptor, 'namespace' | 'method'>): string {

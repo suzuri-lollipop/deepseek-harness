@@ -28,7 +28,7 @@ Selection needs no new mechanism: mounting the package alongside the base compos
 
 ## Related records
 
-The [Web capability seam decision](../architecture/2026-06-24-web-capability-seam.md) owns the shared contract this provider implements — its provider list says "for example", so adding a backend neither amends nor supersedes it. The [default Web search record](../../archived/feature/2026-07-31-web-default-search.md) continues to own which provider shipped compositions pin; this note changes no default.
+The [Web capability seam decision](../../archived/architecture/2026-06-24-web-capability-seam.md) owns the shared contract this provider implements — its provider list says "for example", so adding a backend neither amends nor supersedes it. The [default Web search record](../../archived/feature/2026-07-31-web-default-search.md) continues to own which provider shipped compositions pin; this note changes no default.
 
 ## Consequences
 

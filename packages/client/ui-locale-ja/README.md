@@ -76,7 +76,7 @@ This section explains the design decisions behind the pack; the observable behav
 - [dsh-client-locale](../locale/README.md) — the locale service, language catalog, and the Settings language row.
 - [dsh-client-ui-settings-general](../ui-settings-general/README.md) — the Settings section that hosts the language row.
 - [Web Client architecture](../../../docs/subsystems/web-client.md) — where a browser plugin sits in the client stack.
-- [Locale-owned client UI copy](../../../.agents/notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.md) — the dictionary rule this pack follows.
+- [Locale-owned client UI copy](../../../.agents/notes/archived/architecture/2026-08-23-locale-owned-client-ui-copy.md) — the dictionary rule this pack follows.
 
 -----
 

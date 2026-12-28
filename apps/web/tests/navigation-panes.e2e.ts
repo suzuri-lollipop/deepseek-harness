@@ -9,17 +9,18 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import type { Browser, Page, Response } from 'playwright'
+import type { Browser, Locator, Page, Response } from 'playwright'
 import { chromium } from 'playwright'
 import { strFromU8, unzipSync } from 'fflate'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
-import { ToolCallId, createToolResultMessage } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { type ToolCallId, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import type SessionToolResults from '@deepseek-ai/dsh-client-ui-trajectory'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { parseSessionLog } from '@deepseek-ai/dsh-llm-replay'
-import { SESSION_FORMAT_VERSION, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import {
-  assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
+  acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { expandOwningTurnProcess, newEnglishPage, saveFailureShot } from './support.ts'
@@ -31,6 +32,7 @@ const TRAJECTORY_EXPECTED = join(SNAPSHOT_DIR, 'trajectory.expected.md')
 const TIMING_EXPECTED = join(SNAPSHOT_DIR, 'timing.expected.md')
 const SEARCH_EXPECTED = join(SNAPSHOT_DIR, 'search-results.expected.md')
 const ID_SEARCH_EXPECTED = join(SNAPSHOT_DIR, 'search-id-results.expected.md')
+const MERGED_SEARCH_EXPECTED = join(SNAPSHOT_DIR, 'search-merged-results.expected.md')
 const TERMINAL_EXPECTED = join(SNAPSHOT_DIR, 'terminal-card.expected.md')
 const CODE_CARD_DIR = fileURLToPath(new URL('./expected/navigation-panes', import.meta.url))
 const COMMAND_WRAP_EXPECTED = join(CODE_CARD_DIR, 'command-wrap.expected.md')
@@ -74,7 +76,7 @@ async function ensureSeedOpen(page: Page): Promise<void> {
   // Search is a collapsed header action; expand it so the input is actionable.
   const searchButton = page.getByRole('button', { name: 'Search sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByPlaceholder('Search session names', { exact: false })
+  const search = page.getByPlaceholder('Search sessions', { exact: false })
   if (await chat.count() === 0) {
     await search.fill('WATERFALL')
     const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
@@ -89,6 +91,36 @@ async function ensureSeedOpen(page: Page): Promise<void> {
     await expect.poll(() => search.inputValue(), { timeout: 5_000 }).toBe('')
   }
 }
+
+it.skipIf(MODE === 'record')('reveals more content hits by scrolling and by keyboard', async () => {
+  const scaffold = await launchWebScaffold({})
+  onTestFinished(() => scaffold.close())
+  const raw = await readFile(SEED, 'utf8')
+  for (let i = 0; i < 121; i += 1) await seedSession(scaffold, raw, `paged-hit-${i}`)
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const page = await newEnglishPage(browser)
+  await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+  await page.getByText('Ungrouped', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Search sessions' }).click()
+  await page.getByPlaceholder('Search sessions').fill('WATERFALL')
+  const rows = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  const seat = page.locator('[data-sidebar-list-area]').filter({ has: rows })
+  const more = seat.getByRole('button', { name: 'More', exact: true })
+  await expect.poll(() => rows.count(), { timeout: 15_000 }).toBe(20)
+  await more.waitFor()
+  await seat.evaluate((node) => { node.scrollTop = node.scrollHeight })
+  await expect.poll(() => rows.count(), { timeout: 10_000 }).toBe(40)
+  for (const count of [60, 80, 100, 120, 121]) {
+    await more.press('Enter')
+    await expect.poll(() => rows.count(), { timeout: 10_000 }).toBe(count)
+  }
+  // The pending skeleton stays until the Host reports the search complete, which can follow the last page. Result
+  // rows carry status regions of their own, so the check names the search's.
+  const pending = seat.getByRole('status', { name: 'Searching session history…', exact: true })
+  await expect.poll(() => pending.count(), { timeout: 10_000 }).toBe(0)
+  expect(await more.count()).toBe(0)
+}, 90_000)
 
 describe('web e2e: navigation & panes over a rich seeded session', () => {
   let scaffold: WebScaffold
@@ -200,7 +232,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // Search is a collapsed header action; expand it so the input is actionable.
     const searchButton = page.getByRole('button', { name: 'Search sessions' })
     if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-    const search = page.getByPlaceholder('Search session names', { exact: false })
+    const search = page.getByPlaceholder('Search sessions', { exact: false })
     // The cold row has not been opened, so only the persisted log can satisfy
     // this query. First search lazily reconciles the SQLite content index.
     await search.fill('zzzqx-no-such-session')
@@ -223,6 +255,16 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       MODE,
     )
 
+    // The Session id and its messages both match. The merged row shows the excerpt.
+    await search.fill('navigation')
+    await result.getByText('NavScenario:', { exact: false }).waitFor({ timeout: 30_000 })
+    await page.getByRole('status', { name: 'Searching session history…' }).waitFor({ state: 'detached', timeout: 30_000 })
+    await compareOrRefreshGolden(
+      MERGED_SEARCH_EXPECTED,
+      await captureStableAria(page, '[class*="listArea"]', scaffold.workspaceCwd),
+      MODE,
+    )
+
     await search.fill('WATERFALL')
     await expect.poll(() => result.count(), { timeout: 30_000 }).toBe(1)
     await expect.poll(() => result.getByText('WATERFALL', { exact: false }).count(), {
@@ -240,6 +282,58 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await expect.poll(() => page.getByText('FIRST_DONE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
     await expect.poll(() => page.getByRole('heading', { name: 'Navigation Summary' }).count(), { timeout: 15_000 }).toBe(1)
   }, 90_000)
+
+  // Opening the Session derives its title, so keep this after the cold-search snapshot.
+  it.skipIf(MODE === 'record')('shows the turn rail when the saved transcript width leaves room', async () => {
+    await ensureSeedOpen(page)
+    const frame = page.locator('[data-chat-aside]')
+    const transcript = page.locator('[data-chat-flow]').first()
+    const rail = page.getByRole('navigation', { name: 'Turn navigation' })
+    const width = (locator: Locator) => locator.evaluate(element => element.getBoundingClientRect().width)
+    const chrome = await page.evaluate(() => innerWidth) - await width(frame)
+    const setFrame = async (size: number): Promise<void> => {
+      await page.setViewportSize({ width: Math.round(chrome + size), height: 1000 })
+      await expect.poll(() => width(frame)).toBeCloseTo(size, 0)
+    }
+
+    await setFrame(800)
+    await expect.poll(() => width(transcript)).toBe(680)
+    await rail.waitFor({ state: 'hidden' })
+
+    await setFrame(920)
+    const handle = page.locator('[data-width-handle="right"]')
+    const box = await handle.boundingBox()
+    if (box === null || box.width === 0) throw new Error('Transcript resize handle is not visible')
+    const x = box.x + box.width / 2
+    const y = box.y + 40
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 20, y)
+    await page.mouse.up()
+    await expect.poll(() => width(transcript)).toBe(640)
+
+    // A narrower transcript leaves room for the rail at the same viewport width.
+    await setFrame(800)
+    await rail.getByRole('button').first().waitFor({ state: 'visible' })
+    const warningStart = tripwire.warnings.length
+    await page.reload({ waitUntil: 'load' })
+    await rail.getByRole('button').first().waitFor({ state: 'visible' })
+    acknowledgeReloadConnectionLoss(tripwire, warningStart)
+    await expect.poll(() => width(transcript)).toBe(640)
+
+    await page.keyboard.press('Tab')
+    const mark = rail.getByRole('button').first()
+    await mark.focus()
+    expect(await mark.evaluate(element => element.matches(':focus-visible'))).toBe(true)
+    await setFrame(760)
+    await rail.waitFor({ state: 'hidden' })
+    await expect.poll(() => transcript.locator('..').evaluate(element => ({
+      focused: element === document.activeElement,
+      outline: getComputedStyle(element).outlineStyle,
+    }))).toEqual({ focused: true, outline: 'none' })
+    await setFrame(800)
+    await rail.getByRole('button').first().waitFor({ state: 'visible' })
+  })
 
   it.skipIf(MODE === 'record')('renders recorded Markdown with icon tooltips and switchable wrapping', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-code-card'))
@@ -273,17 +367,18 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       const seat = host?.querySelector('[data-composer-seat]') ?? null
       const pane = table.parentElement
       return {
-        hostPosition: host === null ? null : getComputedStyle(host).position,
+        hostScrollableHeight: host === null ? null : host.scrollHeight - host.clientHeight,
         paneOverflowX: pane === null ? null : getComputedStyle(pane).overflowX,
         paneScrollableWidth: pane === null ? null : pane.scrollWidth - pane.clientWidth,
-        seatPosition: seat === null ? null : getComputedStyle(seat).position,
+        seatOverPane: seat === null || pane === null ? null
+          : seat.getBoundingClientRect().top < pane.getBoundingClientRect().bottom,
       }
     })
     expect(overlayLayout).toEqual({
-      hostPosition: 'relative',
+      hostScrollableHeight: 0,
       paneOverflowX: 'hidden',
       paneScrollableWidth: 0,
-      seatPosition: 'absolute',
+      seatOverPane: true,
     })
     expect({
       pageErrors: tripwire.pageErrors,
@@ -500,7 +595,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await page.getByText('Session copied as Markdown.', { exact: true }).waitFor({ timeout: 30_000 })
     expect(await page.evaluate(() => Number(Reflect.get(globalThis, '__dshClipboardWrites')))).toBe(1)
 
-    const sourcePath = (await scaffold.ctx.sessionPersistence.stat(SessionId(SEED_ID)))?.location?.path
+    const sourcePath = (await scaffold.ctx.sessionPersistence.stat(brandString<SessionId>(SEED_ID)))?.location?.path
     if (sourcePath === undefined) throw new Error('seeded Session has no materialized artifact location')
     expect((await stat(sourcePath)).isFile()).toBe(true)
     expect(sourcePath.startsWith(`${scaffold.persistenceRoot}/`)).toBe(true)
@@ -553,7 +648,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   it.skipIf(MODE === 'record')('bash rows leave the right column at its rail; a file link opens the Sidebar', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-rightbar'))
     await ensureSeedOpen(page)
-    const bashRow = page.locator('[data-sample="bash"]').first()
+    const bashRow = page.locator('[data-sample="bash"] [data-disclosure-row]').first()
     await expandOwningTurnProcess(page, bashRow)
     await bashRow.waitFor({ timeout: 15_000 })
     const frame = page.locator('[style*="grid-template-columns"]').first()
@@ -564,7 +659,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
     // The card's own controls are outside the summary row and must not expand
     // the right column either — the expanded terminal card is read in place.
-    await page.locator('[data-sample="bash"] ~ div [data-terminal] [class*="_copyButton_"]').first().click()
+    await page.locator('[data-sample="bash"] [data-terminal]').first().getByRole('button', { name: 'Copy', exact: true }).click()
     await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
     // Opening a file into the empty column creates only its preview tab.
     const fileLink = page.locator('[data-variant="read"] button').first()
@@ -585,11 +680,11 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // tool-row interaction): open it if this fresh view leaves it collapsed.
     // Expanded, the recorded command's own output sits in the message flow,
     // derived from the logged call/result presentations alone.
-    const bashRow = page.locator('[data-sample="bash"]').first()
+    const bashRow = page.locator('[data-sample="bash"] [data-disclosure-row]').first()
     await expandOwningTurnProcess(page, bashRow)
     await bashRow.waitFor({ timeout: 15_000 })
     if (await bashRow.getAttribute('aria-expanded') !== 'true') await bashRow.click()
-    const card = page.locator('[data-sample="bash"] ~ div [data-terminal]').first()
+    const card = page.locator('[data-sample="bash"] [data-terminal]').first()
     await card.waitFor({ timeout: 15_000 })
     const commandWrap = await expectWrappedTerminalCommand(page, card, 'echo NAVIGATION_OK', 300)
     await compareOrRefreshGolden(COMMAND_WRAP_EXPECTED, JSON.stringify(commandWrap, null, 2), MODE)
@@ -597,9 +692,9 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // squeeze the output pane below its content width and the line must keep
     // its single row and overflow sideways instead of folding. Soft-wrapping
     // here shreds the column alignment this card exists to hold.
-    const layout = await card.locator('[class*="_output_"]').first().evaluate((node) => {
+    const layout = await card.locator('[data-terminal-output]').evaluate((node) => {
       const pane = node as HTMLElement
-      const row = pane.querySelector<HTMLElement>('[class*="_line_"]')
+      const row = pane.querySelector<HTMLElement>(':scope > div')
       if (row === null) throw new Error('output pane has no line')
       const before = row.offsetHeight
       const restore = pane.style.width
@@ -613,7 +708,10 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // jsdom cannot report: --dsw-* tokens resolve only against the real theme
     // stylesheet. This command settled cleanly, so the dot must be the green
     // success token — a red one here would read as a failed command.
-    const dot = await card.locator('[class*="_runState_"][data-state]').first().evaluate((node) => {
+    const dot = await card.locator('[data-terminal-banner] [data-state]').evaluate((node) => {
+      const banner = node.closest('[data-terminal-banner]')
+      const prompt = banner?.querySelector('[data-terminal-prompt]') ?? null
+      if (banner === null || prompt === null) throw new Error('terminal status dot has no prompt banner')
       // The token lives on body, so the probe must sit in the same cascade.
       const probe = document.createElement('span')
       probe.style.color = 'var(--dsw-alias-state-success-primary)'
@@ -626,10 +724,10 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
         success,
         // One label per card (the state is the call's), so it hangs off the
         // prompt column rather than the row the dot sits in.
-        label: node.closest('[class*="_prompt_"]')?.querySelector('[class*="_runStateLabel_"]')?.textContent ?? null,
+        label: banner.querySelector('[data-terminal-state-label]')?.textContent ?? null,
         // The dot precedes the prompt label in document order, which is what
         // puts it to the left of the `$`.
-        beforePrompt: node.compareDocumentPosition(node.parentElement!.querySelector('[class*="_cwd_"]')!)
+        beforePrompt: node.compareDocumentPosition(prompt)
           === Node.DOCUMENT_POSITION_FOLLOWING,
         // The dot lives in the card's OWN left padding, so it sits inside the
         // card box yet left of the prompt text. Owning the reservation as padding
@@ -639,9 +737,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
         insideCard: (node as HTMLElement).getBoundingClientRect().left
           >= (node.closest('[data-terminal]')?.getBoundingClientRect().left ?? Infinity),
         leftOfPrompt: (node as HTMLElement).getBoundingClientRect().right
-          <= (node.closest('[class*="_promptLine_"]')
-            ?.querySelector('[class*="_cwd_"]')
-            ?.getBoundingClientRect().left ?? -Infinity),
+          <= prompt.getBoundingClientRect().left,
       }
     })
     expect(dot.state).toBe('done')
@@ -660,9 +756,9 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // Copy writes the raw output through the browser's own clipboard, which in
     // a real page is the async Clipboard API rather than the jsdom fallback.
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-    await card.locator('[class*="_copyButton_"]').first().click()
-    await expect.poll(() => card.locator('[class*="_copyButton_"]').first().textContent(), { timeout: 5_000 })
-      .toBe('Copied')
+    await card.getByRole('button', { name: 'Copy', exact: true }).click()
+    await expect.poll(() => card.getByRole('button', { name: 'Copied', exact: true }).count(), { timeout: 5_000 })
+      .toBe(1)
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('NAVIGATION_OK')
   }, 60_000)
 
@@ -672,21 +768,21 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       'live-result-evicted.expected.md', 'live-result.expected.md', 'live-result-running.expected.md',
     ])
     await assertFixtureInventory(SNAPSHOT_DIR, [
-      'session.v3.jsonl', 'search-id-results.expected.md', 'search-results.expected.md', 'trajectory.expected.md',
+      'session.v3.jsonl', 'search-id-results.expected.md', 'search-merged-results.expected.md', 'search-results.expected.md', 'trajectory.expected.md',
       'terminal-card.expected.md', 'timing.expected.md',
     ])
   })
   it.skipIf(MODE === 'record')('inspects a live tool value without adding it to the Session journal', async () => {
     await ensureSeedOpen(page)
-    await expect.poll(() => scaffold.ctx.agents.get(SessionId(SEED_ID)) !== undefined).toBe(true)
-    const agent = scaffold.ctx.agents.get(SessionId(SEED_ID))!
+    await expect.poll(() => scaffold.ctx.agents.get(brandString<SessionId>(SEED_ID)) !== undefined).toBe(true)
+    const agent = scaffold.ctx.agents.get(brandString<SessionId>(SEED_ID))!
     const unregister = scaffold.ctx.tools.register(defineTool({
       name: 'live_result_probe', description: 'Live result inspection fixture.', parameters: {},
       output: { schema: { type: 'json' }, render: () => [{ type: 'text', text: 'LIVE_RESULT_RENDERED' }] },
       execute: async () => ({ answer: 42 }),
     }))
     onTestFinished(unregister)
-    const callId = ToolCallId('live-result-probe')
+    const callId = brandString<ToolCallId>('live-result-probe')
     let resultEvent: SessionEvent | undefined
     const off = scaffold.ctx.on('session/event', (_session, event) => {
       if (event.type === 'tool/result' && event.data.message.toolCallId === callId) resultEvent = event
@@ -728,7 +824,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     onTestFinished(unregisterJson)
     const jsonBatch = await scaffold.ctx.tools.execute({
       agent, signal: new AbortController().signal, log: { turn: 2, step: 1 },
-      calls: [{ type: 'tool-call', id: ToolCallId('json-result-probe'), name: 'json_result_probe', arguments: '{}' }],
+      calls: [{ type: 'tool-call', id: brandString<ToolCallId>('json-result-probe'), name: 'json_result_probe', arguments: '{}' }],
     })
     expect(jsonBatch.results[0]?.result.isError).toBe(false)
     await page.locator('tr[data-kind="tool"]').filter({ hasText: 'json_result_probe' }).click()
@@ -767,7 +863,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     const newer = await scaffold.ctx.tools.execute({
       agent, signal: new AbortController().signal,
       calls: Array.from({ length: 1000 }, (_, index) => ({
-        type: 'tool-call' as const, id: ToolCallId(`newer-result-${index}`), name: 'live_result_probe', arguments: '{}',
+        type: 'tool-call' as const, id: brandString<ToolCallId>(`newer-result-${index}`), name: 'live_result_probe', arguments: '{}',
       })),
     })
     expect(newer.results).toHaveLength(1000)
@@ -785,18 +881,18 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   it.skipIf(MODE === 'record')('keeps long raw strings and PTC output readable in one result scroller', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-long-tool-results'))
     await ensureSeedOpen(page)
-    await expect.poll(() => scaffold.ctx.agents.get(SessionId(SEED_ID)) !== undefined).toBe(true)
-    const agent = scaffold.ctx.agents.get(SessionId(SEED_ID))!
+    await expect.poll(() => scaffold.ctx.agents.get(brandString<SessionId>(SEED_ID)) !== undefined).toBe(true)
+    const agent = scaffold.ctx.agents.get(brandString<SessionId>(SEED_ID))!
     agent.session.append('turn/start', { turn: 3 })
     onTestFinished(() => {
       agent.session.append('step/end', { turn: 3, step: 1 })
       agent.session.append('turn/end', { turn: 3, reason: { kind: 'completed' } })
     })
     agent.session.append('step/start', { turn: 3, step: 1 })
-    const callId = ToolCallId('long-ptc-result')
+    const callId = brandString<ToolCallId>('long-ptc-result')
     const call = agent.session.append('tool/call', {
       turn: 3, step: 1, callId, name: 'run_code',
-      arguments: JSON.stringify({ code: 'console.log("PTC output")', description: 'Long program output' }),
+      arguments: JSON.stringify({ code: 'inspect("PTC output")', description: 'Long program output' }),
     })
     await page.getByRole('tab', { name: 'Trajectory' }).click()
     await page.locator('tr[data-kind="tool"]').filter({ hasText: 'Long program output' }).click()
@@ -831,7 +927,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       onTestFinished(unregister)
       const batch = await scaffold.ctx.tools.execute({
         agent, signal: new AbortController().signal, log: { turn: 3, step: 1 },
-        calls: [{ type: 'tool-call', id: ToolCallId(probe.name), name: probe.name, arguments: '{}' }],
+        calls: [{ type: 'tool-call', id: brandString<ToolCallId>(probe.name), name: probe.name, arguments: '{}' }],
       })
       expect(batch.results[0]?.result.isError).toBe(false)
     }
