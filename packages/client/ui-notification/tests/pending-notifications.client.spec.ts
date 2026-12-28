@@ -6,10 +6,11 @@
  * path, and the copy mapping for every assembled interaction kind including an
  * unrecognised one.
  */
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
-  SessionPendingInteraction, SessionPendingInteractionBase, SessionStatus, SessionStatusSnapshot,
+  SessionPendingInteraction, SessionPendingInteractionBase,
 } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NotificationKey } from '../src/client/locales.ts'
@@ -41,7 +42,7 @@ function installNotification(permission: NotificationPermission): typeof Notific
 }
 
 function status(pendingInteraction: SessionPendingInteraction | undefined): SessionStatus {
-  return { running: true, completionUnread: false, pendingInteraction }
+  return { running: true, completionUnread: false, completionFailed: false, pendingInteraction }
 }
 
 function snapshot(entries: readonly (readonly [SessionId, SessionStatus])[]): SessionStatusSnapshot {

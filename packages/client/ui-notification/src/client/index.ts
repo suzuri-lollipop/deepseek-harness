@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the ctx.uiSession merge and the Session status types.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 // Type-only: the settings slot declarations.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // Type-only: pull the approval and question declaration merges so the
@@ -40,7 +41,7 @@ import { en, zh, type NotificationKey } from './locales.ts'
 
 export type { NotificationKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Browser-notification row and delivery copy. */
     notification: NotificationKey
@@ -48,7 +49,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 /** Required services: Session list, Session UI status, Slot registry, and copy. */
-export const inject = ['sessions', 'uiSession', 'slots', 'locale']
+export const inject = ['sessions', 'uiSession', 'uiSession:sessionStatus', 'slots', 'locale']
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'notification'

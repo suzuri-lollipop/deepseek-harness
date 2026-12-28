@@ -404,7 +404,7 @@ describe('pending interaction delivery', () => {
 
 describe('package entries', () => {
   it('declares its service edges and keeps the Host half inert', () => {
-    expect(inject).toEqual(['sessions', 'uiSession', 'slots', 'locale'])
+    expect(inject).toEqual(['sessions', 'uiSession', 'uiSession:sessionStatus', 'slots', 'locale'])
     expect(() => { nodeApply() }).not.toThrow()
   })
 })

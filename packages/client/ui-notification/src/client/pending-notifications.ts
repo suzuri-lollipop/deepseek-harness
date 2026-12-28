@@ -1,7 +1,8 @@
 /** Pure detection and copy mapping for pending-interaction browser notifications. */
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionPendingInteraction, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 // Type-only: pull the approval and question declaration merges so
 // `SessionPendingInteraction` is the assembled union in this program.
 import type {} from '@deepseek-ai/dsh-client-ui-approval/client'
@@ -105,7 +106,7 @@ export function sendPendingNotification(
  * @returns whether the origin reached the clipboard.
  */
 export async function copySiteOrigin(): Promise<boolean> {
-  const clipboard: Clipboard | undefined = navigator.clipboard
+  const clipboard = navigator.clipboard as Clipboard | undefined
   if (clipboard === undefined) return false
   try {
     await clipboard.writeText(location.origin)
@@ -142,7 +143,7 @@ export function copyForInteraction(
       body: t('notify.plan.body', { session: sessionTitle }),
     }
   }
-  if (interaction.kind === 'question') {
+  if ('questions' in interaction) {
     const question = interaction.questions[0]?.question
     if (question !== undefined) {
       return {

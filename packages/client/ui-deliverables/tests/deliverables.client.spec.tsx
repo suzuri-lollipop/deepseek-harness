@@ -1103,7 +1103,7 @@ describe('presented files', () => {
       const props = openProps(new PresentedOpenController(), new ChangesSummaryStore(), cwd)
       props.openPresented.mockResolvedValue({ kind: 'skipped' })
       const view = render(<Deliverables {...props} matched={{ changes: null, presented: [{ path, seq: 2, index: 0 }] }}
-        openFile={() => {}} sessionId={SessionId('child-session')} t={makeTranslate(en)} />)
+        openFile={() => {}} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
       const name = view.container.querySelector('[data-absolute-path]')?.getAttribute('data-absolute-path')
       view.unmount()
       return name

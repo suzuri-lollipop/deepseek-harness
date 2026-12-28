@@ -108,17 +108,87 @@ const DICTIONARIES: readonly [namespace: string, dict: Record<string, string>][]
 ]
 
 /**
- * Client plugin body: add Japanese to the shared language catalog and register
- * one `ja` dictionary per namespace. Namespaces keep their original owner;
- * lookups for a key this pack does not carry fall through the fallback chain.
+ * Namespaces whose Japanese dictionary is now registered by the upstream owner.
+ * This pack loads immediately after the locale service, before those owners, so
+ * registering ja here would make the later owner fail with
+ * "already has locale". Namespaces absent from this set are still contributed
+ * by the pack, including namespaces upstream no longer ships.
+ */
+const UPSTREAM_JA_NAMESPACES: ReadonlySet<string> = new Set([
+  'common',
+  'settings.locale',
+  'settings',
+  'settings.theme',
+  'settings.models',
+  'settings.agentPreset',
+  'settings.permission',
+  'permission.access',
+  'pluginManager',
+  'session-log-download',
+  'model',
+  'cordis',
+  'conversation',
+  'slash.menu',
+  'chat',
+  'question',
+  'feedback',
+  'approval',
+  'command',
+  'open-in-app',
+  'trajectory',
+  'job',
+  'subagent',
+  'plan',
+  'goal',
+  'schedule.catalog',
+  'deliverables',
+  'skill',
+  'agent-team',
+  'sidebar',
+  'sidebarRight',
+  'sidebarFiles',
+  'sidebarBrowser',
+  'sidebarTerminal',
+  'workspace',
+  'reference',
+  'directory-browser',
+  'sidebarDocumentPreview',
+  'sidebarCodePreview',
+  'sidebarImage',
+  'sidebarOffice',
+  'sidebarPdf',
+  'documentHtml',
+  'documentMarkdown',
+])
+
+/**
+ * Client plugin body: add Japanese to the shared language catalog when the
+ * locale service has not already done so, and register one ja dictionary per
+ * namespace that upstream does not already own. Namespaces keep their original
+ * owner; lookups for a key this pack does not carry fall through the fallback
+ * chain.
  * @param ctx - client cordis context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(
-    () => ctx.locale.addLanguage(jaLanguage),
-    'ui-locale-ja: Japanese language definition',
-  )
+  const upstreamJapanese = ctx.locale.getSnapshot().locales.some(locale => locale.id === jaLanguage.id)
+  if (!upstreamJapanese) {
+    ctx.effect(
+      () => ctx.locale.addLanguage(jaLanguage),
+      'ui-locale-ja: Japanese language definition',
+    )
+  }
   for (const [namespace, dict] of DICTIONARIES) {
-    ctx.effect(() => ctx.locale.register(namespace, jaLanguage.id, dict), `ui-locale-ja: ${namespace} dictionary`)
+    // Upstream locale service publishes ja before this pack applies, and the
+    // namespace owners register their own ja dictionaries afterwards.
+    if (upstreamJapanese && UPSTREAM_JA_NAMESPACES.has(namespace)) continue
+    ctx.effect(() => {
+      try {
+        return ctx.locale.register(namespace, jaLanguage.id, dict)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (message.includes('already has locale')) return () => {}
+        throw error
+      }
+    }, 'ui-locale-ja: ' + namespace + ' dictionary')
   }
 }
