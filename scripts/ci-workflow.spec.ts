@@ -820,7 +820,7 @@ describe('CI workflow', () => {
     expect(report?.run).toContain('::warning::')
     expect(report?.run).toContain('Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append')
 
-    expect(serialWindows.if).toBe("github.ref == 'refs/heads/master'")
+    expect(serialWindows.if).toBe("github.repository == 'deepseek-harness/deepseek-harness' && github.ref == 'refs/heads/master'")
     expect(serialWindows['runs-on']).toEqual(['self-hosted', 'dsh-win-ci', 'windows'])
     expect(serialWindows.name).toBe('serial / windows (self-hosted standby)')
     // Its store must share the ReFS workspace volume for clone; the install
@@ -1253,7 +1253,7 @@ describe('CI workflow', () => {
       ['serial-windows', ['self-hosted', 'dsh-win-ci', 'windows'], 'check:ci:windows-complete'],
     ] as const) {
       const job = workflowJob(standby, name)
-      expect(job.if).toBe("github.ref == 'refs/heads/master'")
+      expect(job.if).toBe("github.repository == 'deepseek-harness/deepseek-harness' && github.ref == 'refs/heads/master'")
       expect(job['runs-on']).toEqual(pool)
       expect(job.concurrency).toBeUndefined()
       expect(JSON.stringify(job)).not.toContain('github.event.before')
@@ -1601,6 +1601,48 @@ describe('DeepSeek e2e workflow', () => {
 
     const step = e2e.steps.filter(isRecord).find(candidate => candidate.name === 'E2E tests (real DeepSeek API)')
     expect(step).toMatchObject({ env: { DSH_E2E_MAX_WORKERS: 6 } })
+  })
+
+  it('runs only on upstream repositories for trusted events and retains the missing-secret preflight', () => {
+    const workflow = loadWorkflow('.github/workflows/e2e.yml')
+    const e2e = workflowJob(workflow, 'e2e')
+    if (typeof e2e.if !== 'string' || !Array.isArray(e2e.steps)) {
+      throw new TypeError('DeepSeek e2e workflow must define job condition and steps')
+    }
+    const condition = e2e.if
+    const evaluate = (repository: string, eventName: string, fork = false, login = 'contributor'): unknown =>
+      runInNewContext(condition, {
+        github: {
+          repository,
+          event_name: eventName,
+          event: {
+            pull_request: {
+              head: { repo: { fork } },
+              user: { login },
+            },
+          },
+        },
+      }, { timeout: 1000 })
+
+    for (const upstream of ['deepseek-harness/deepseek-harness', 'deepseek-ai/deepseek-harness']) {
+      expect(evaluate(upstream, 'schedule')).toBe(true)
+      expect(evaluate(upstream, 'push')).toBe(true)
+      expect(evaluate(upstream, 'workflow_dispatch')).toBe(true)
+      expect(evaluate(upstream, 'pull_request', false, 'contributor')).toBe(true)
+      expect(evaluate(upstream, 'pull_request', true, 'contributor')).toBe(false)
+      expect(evaluate(upstream, 'pull_request', false, 'dependabot[bot]')).toBe(false)
+    }
+
+    expect(evaluate('suzuri-lollipop/deepseek-harness', 'schedule')).toBe(false)
+    expect(evaluate('suzuri-lollipop/deepseek-harness', 'push')).toBe(false)
+    expect(evaluate('suzuri-lollipop/deepseek-harness', 'workflow_dispatch')).toBe(false)
+    expect(evaluate('suzuri-lollipop/deepseek-harness', 'pull_request', false, 'suzuri-lollipop')).toBe(false)
+
+    const preflight = e2e.steps.filter(isRecord).find(step => step.name === 'Preflight (require DEEPSEEK_API_KEY)')
+    expect(preflight).toMatchObject({
+      env: { DEEPSEEK_API_KEY: '${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}' },
+    })
+    expect(String(preflight?.run)).toContain('exit 1')
   })
 })
 
@@ -2511,7 +2553,7 @@ describe('Weighted approval credentials', () => {
 describe('Plugin compatibility workflows', () => {
   const CHECK_ACTION = 'deepseek-harness/deepseek-harness-check/plugin-compat@master'
   const NODE_VERSION = '${{ env.PRIMARY_NODE_VERSION }}'
-  const ANALYZED_RUN = "github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && !contains(fromJSON('[\"skipped\", \"cancelled\", \"action_required\"]'), github.event.workflow_run.conclusion)"
+  const ANALYZED_RUN = "github.repository == 'deepseek-harness/deepseek-harness' && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && !contains(fromJSON('[\"skipped\", \"cancelled\", \"action_required\"]'), github.event.workflow_run.conclusion)"
 
   /** The one step of a plugin-compat job, which calls the check action with a job command. */
   function onlyStep(workflow: Record<string, unknown>, name: string): unknown {
@@ -2539,7 +2581,7 @@ describe('Plugin compatibility workflows', () => {
     const types = workflowJob(analysis, 'types')
     expect(types).toMatchObject({
       'name': 'declarations',
-      'if': "!github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base.ref.from != null)",
+      'if': "github.repository == 'deepseek-harness/deepseek-harness' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base.ref.from != null)",
       'timeout-minutes': 30,
       'strategy': { 'fail-fast': false, 'matrix': { side: ['before', 'after'] } },
     })
@@ -2621,7 +2663,7 @@ describe('Plugin compatibility workflows', () => {
 
     // The daily run only deletes expired preview refs, with the contents token alone.
     const prune = workflowJob(publisher, 'prune-previews')
-    expect(prune).toMatchObject({ if: "github.event_name == 'schedule'", permissions: { contents: 'write' } })
+    expect(prune).toMatchObject({ if: "github.repository == 'deepseek-harness/deepseek-harness' && github.event_name == 'schedule'", permissions: { contents: 'write' } })
     expect(onlyStep(publisher, 'prune-previews')).toEqual({ uses: CHECK_ACTION, with: { 'command': 'prune', 'node-version': NODE_VERSION } })
   })
 })
